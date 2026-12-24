@@ -110,6 +110,30 @@ export class Track {
   }
   // Art arda sağ-sol viraj; ara: aradaki düzlük
   snake(degs, r = 21, gap = 6) { for (const d of degs) this.turn(d, r).road(gap); return this; }
+  shift(x) { const p = this.at(x, 0); this.x = p.x; this.z = p.z; return this; }
+  // Keskin L köşe: kare bir alana girilir, 90 derece dönülüp yandan çıkılır. dir: 1 sağ, -1 sol
+  corner(dir, size = 16) {
+    const w = this.w, r = size / 2; this.end();
+    this.lot(size, size, { path: false }); this.w = w;
+    for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI / 2; this.way(dir * r * (1 - Math.cos(a)), -size + r * Math.sin(a)); }
+    this.put('container', -dir * (r - 1.5), -1.6, { rot: 90, color: dir > 0 ? 1 : 0 });
+    this.end().move(-r); this.yaw -= dir * Math.PI / 2;
+    return this.move(r);
+  }
+  // Zikzak: çıkmaz alana gir, yandaki yoldan geri geri in (ya da çık), sonra ileri devam et
+  zigzag(dir, len, { dh = 0, off = 11, w = 6.5, area = 54 } = {}) {
+    const x0 = this.path.length, ws = (z0, z1, xa, xb, za, zb) => { for (let z = z0; z <= z1; z += 2) this.way(lerp(xa, xb, smooth(Math.min(1, Math.max(0, (z - za) / (zb - za))))), z); };
+    this.end().w = w; this.shift(dir * off / 2).lot(area, off + 9, { path: false }).end();
+    const h = dir * off / 2; ws(-area + 2, -6, -h, h, -area + 2, -area + 28);
+    this.put('barrier', -h, -1).put('barrier', h, -1).put('arrow', h, -area + 6, { rot: 180 }).put('arrow', -h, -area + 9, { rot: dir * 25 });
+    this.shift(h).move(-area); this.way(0, 0, true); // arka yol
+    this.yaw += Math.PI; this.road(len, { dh, w }); this.path.length -= Math.max(1, Math.round(len)); this.end(); this.yaw -= Math.PI;
+    this.shift(h).move(-area).lot(area, off + 9, { path: false }).end();
+    this.way(-h, -area + 13, true); this.put('barrier', -h, -area + 1).put('barrier', h, -area + 1).put('arrow', h, -8);
+    ws(-area + 22, 0, -h, h, -area + 20, -6);
+    this.shift(h); for (let i = x0; i < this.path.length; i++) this.path[i].tight = true;
+    return this;
+  }
   // Yılan gibi yol: duvarlar bir sağda (1) bir solda (-1), kalan boşluktan geçilir
   slalom(sides, { gap = 28, w = 11, n = 5, off = 2.7 } = {}) {
     this.road(14, { w }); const L = 12 + gap * (sides.length - 1) + 22, x0 = this.path.length;

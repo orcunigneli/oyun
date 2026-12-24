@@ -57,3 +57,7 @@ h2 { margin: 0; font-size: 2rem; font-weight: 900; color: var(--teal); } .fail h
   .pad button { width: 70px; height: 70px; font-size: .95rem; }
 }
 @media (min-width: 900px) { #end { left: auto; right: 5vw; bottom: 12vh; transform: none; width: 420px; } }
+#go { font-size: 1.8rem; font-weight: 900; padding: .55em 1.6em; }
+#menu footer { flex-wrap: wrap; }
+#load:has(#go) { height: max-content; width: max-content; max-width: 92%; padding: 2.2rem 3rem; background: var(--cream); border-radius: 18px; display: grid; gap: 1.6rem; justify-items: center; }
+#load b { font-size: clamp(3rem, 9vw, 5.5rem); font-weight: 900; line-height: 1; letter-spacing: -.03em; transform: rotate(-3deg); color: var(--red); }

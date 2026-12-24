@@ -324,6 +324,9 @@ export class View {
       for (const x of [-1.15, 1.15]) for (const z of [-2.92, 2.92]) p.add(box(0.18, 2.52, 0.18, C.dark, x, 1.26, z, 0));
     } else if (o.kind === 'block') {
       p.add(box(1.2, 1.2, 1.2, 0xb9b4ae, 0, 0.6, 0, 0.06)); for (const s of [0, Math.PI / 2]) { const q = box(1.22, 0.22, 1.22, 0xffc93c, 0, 0.85, 0, 0); q.rotation.y = s; p.add(q); }
+    } else if (o.kind === 'arrow') { // yola boyanmış yön oku
+      const s = new THREE.Shape([[0, 2.6], [1.3, 0.8], [0.45, 0.8], [0.45, -2.6], [-0.45, -2.6], [-0.45, 0.8], [-1.3, 0.8]].map(([x, y]) => new THREE.Vector2(x, y)));
+      const a = mesh(new THREE.ShapeGeometry(s), mat(0xffc93c, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }), 0, 0.03, 0, false); a.rotation.x = Math.PI / 2; p.add(a);
     } else if (o.kind === 'bump') {
       for (let i = 0; i < 10; i++) { const c = mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.68, 32), mat(i % 2 ? C.dark : 0xffc93c), -3.06 + i * 0.68, -0.43, 0); c.rotation.z = Math.PI / 2; p.add(c); }
     } else if (o.kind === 'seesaw') {

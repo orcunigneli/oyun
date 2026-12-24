@@ -41,7 +41,7 @@ export function engineLoop(sr, spec, N = 131072) {
 
 const TOPS = [3.2, 5.6, 8.6, 12.2, 19]; // vites başına son hız (m/sn)
 export class Audio {
-  constructor(ctx) { this.on = globalThis.localStorage?.getItem('devirme.ses') !== '0'; this.musOn = globalThis.localStorage?.getItem('devirme.muzik') !== '0'; if (ctx) this.build(ctx); }
+  constructor(ctx) { this.on = globalThis.localStorage?.getItem('devirme.ses') !== '0'; this.musOn = globalThis.localStorage?.getItem('devirme.muzik2') !== '0'; if (ctx) this.build(ctx); }
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.build(new AC());
@@ -78,9 +78,8 @@ export class Audio {
     // Rölanti kısık bir fondur, gaza basınca tamamen kaybolur; motorun sesini gaz belirler
     const idle = 0.15 * Math.max(0, 1 - mix * 1.6) * (this.still > 1.5 ? 0.55 : 1);
     set(this.gi.gain, active ? idle : 0, 0.09); set(this.gl.gain, active ? 0.6 * mix ** 0.8 : 0);
-    set(this.roll.gain, active ? Math.min(0.2, v * 0.012) : 0); set(this.skid.gain, active && s.skid > 0.12 ? Math.min(0.5, s.skid * 0.7) : 0, 0.04);
+    set(this.roll.gain, active ? Math.min(0.2, v * 0.012) : 0); set(this.skid.gain, active && s.skid > 0.08 ? Math.min(0.26, s.skid * 0.3) : 0, 0.08);
     set(this.horn.gain, horn && active ? 0.6 : 0, 0.02);
-    if (active) { const b = s.braking && v > 0.4; if (this.wasBrake && !b && t - (this.last.air || -9) > 1.2) { this.last.air = t; this.burst('highpass', 3800, 0.5, 0.17, 0.4); this.burst('bandpass', 7000, 1, 0.12, 0.25); } this.wasBrake = b; }
     if (s.reversing && active && t > this.beepT) { this.beepT = t + 1; this.tone(1180, 0.4, 0.035, 'triangle'); }
   }
   tone(f, d, v = 0.2, type = 'sine', at = 0, f2 = f) {
@@ -90,6 +89,17 @@ export class Audio {
   burst(type, f, q, v, d, at = 0) {
     const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.playbackRate.value = 0.85 + Math.random() * 0.3; b.type = type; b.frequency.value = f; b.Q.value = q;
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + d); s.connect(b).connect(g).connect(this.master); s.start(t, Math.random(), d + 0.02);
+  }
+  // Hava boşalması. Gerçek kayıtlarda ses 5-8 kHz'de tepe yapar, üstü hızla düşer, altında da dolgun bir gövde vardır.
+  // top: üflemenin perdesi, body: kalınlık, d: süre
+  air(v, d, top, body, attack = 0.025) {
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), out = c.createGain(), cut = c.createBiquadFilter();
+    s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.8 + Math.random() * 0.12; cut.type = 'lowpass'; cut.frequency.value = 7600; cut.Q.value = 0.5; cut.connect(out).connect(this.master);
+    for (const [type, f, q, g] of [['bandpass', top, 0.8, 1], ['bandpass', 1700, 0.5, body], ['bandpass', 620, 0.6, body * 0.9]]) {
+      const b = c.createBiquadFilter(), k = c.createGain(); b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f * 0.62, t + d); k.gain.value = g; s.connect(b).connect(k).connect(cut);
+    }
+    out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(v, t + attack); out.gain.setTargetAtTime(v * 0.55, t + 0.05, d * 0.2); out.gain.setTargetAtTime(0, t + d * 0.5, d * 0.17);
+    s.start(t, Math.random()); s.stop(t + d * 1.5);
   }
   crash(v) { // sac + moloz + gövde gümlemesi
     const r = 0.92 + Math.random() * 0.16; this.tone(95 * r, 0.45, v * 0.45, 'sine', 0, 38); this.burst('lowpass', 260, 0.7, v * 0.8, 0.4);
@@ -110,41 +120,61 @@ export class Audio {
     }
     else if (e.type === 'land') { this.tone(78 * r, 0.3, v, 'sine', 0, 36); this.burst('lowpass', 420, 0.7, v * 0.9, 0.18); this.burst('bandpass', 2300, 2, v * 0.18, 0.14, 0.03); }
     else if (e.type === 'wheel') { this.crash(0.8); this.burst('highpass', 2500, 0.5, 0.5, 0.7); }
-    else if (e.type === 'hiss') { // körük tıslaması: tiz hava + kısa gıcırtı
-      const h = 0.16 + 0.3 * v7; this.burst('highpass', 5200, 0.6, h, 0.26); this.burst('bandpass', 3300, 1.2, h * 0.5, 0.18); this.tone(690 * r, 0.12, h * 0.1, 'triangle', 0, 650 * r);
-    }
+    else if (e.type === 'hiss') this.air(0.14 + 0.14 * v7, 0.85 + 0.3 * v7, 4600 * r, 0.6); // yana yatınca: "tısss"
+    else if (e.type === 'air') this.air(0.3 + 0.14 * v7, 0.62, 5600 * r, 0.42, 0.005); // havalı fren: keskin başlayan "tşşş"
     else if (e.type === 'lost') this.tone(392, 0.3, 0.08, 'triangle', 0.05, 262);
     else if (e.type === 'splash') { this.burst('lowpass', 700, 0.6, 1, 0.9); this.burst('bandpass', 2400, 0.6, 0.45, 1.3, 0.08); this.tone(120, 0.5, 0.5, 'sine', 0, 40); }
     else if (e.type === 'win') [[293.7, 0], [370, 0.09], [440, 0.18], [587.3, 0.3], [880, 0.3]].forEach(([f, a]) => { this.tone(f, 1.3, 0.14, 'sine', a); this.tone(f * 2.01, 0.6, 0.04, 'sine', a); });
     else if (e.type === 'fail') { this.tone(196, 0.6, 0.18, 'triangle', 0.15, 185); this.tone(147, 1, 0.2, 'triangle', 0.5, 110); }
   }
-  toggleMusic() { this.musOn = !this.musOn; localStorage.setItem('devirme.muzik', this.musOn ? '1' : '0'); this.music(true); return this.musOn; }
-  // Menü müziği: ağır tempolu, yumuşak elektro piyano ve bas
+  toggleMusic() { this.musOn = !this.musOn; localStorage.setItem('devirme.muzik2', this.musOn ? '1' : '0'); if (this.musOn && !this.on) this.toggle(); this.music(true); return this.musOn; }
+  // Oyuncunun kendi bilgisayarından seçtiği şarkı; hiçbir yere gönderilmez
+  setSong(blob) {
+    if (this.song) { this.song.pause(); URL.revokeObjectURL(this.song.src); this.song = null; }
+    if (blob) { this.song = new window.Audio(URL.createObjectURL(blob)); this.song.loop = true; this.song.volume = 0.5; }
+    if (this.wantMusic) this.music(true);
+  }
+  // Menü müziği: orta tempolu, saz ve darbukalı bir yol havası
   music(on) {
-    this.wantMusic = on; if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
+    this.wantMusic = on; if (!this.ctx) return; const c = this.ctx, t = c.currentTime, want = on && this.musOn;
+    if (this.song) { if (want && this.on) this.song.play().catch(() => {}); else this.song.pause(); }
     if (!this.mus) {
-      this.mus = c.createGain(); this.mus.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = 0.3;
-      const d = c.createDelay(1), fb = c.createGain(), wet = c.createGain(); d.delayTime.value = 0.42; fb.gain.value = 0.32; wet.gain.value = 0.3;
+      this.mus = c.createGain(); this.mus.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200; lp.Q.value = 0.3;
+      const d = c.createDelay(1), fb = c.createGain(), wet = c.createGain(); d.delayTime.value = 0.3; fb.gain.value = 0.25; wet.gain.value = 0.16;
       this.mus.connect(lp).connect(this.master); lp.connect(d).connect(fb).connect(d); d.connect(wet).connect(this.master);
     }
-    const play = on && this.musOn; this.mus.gain.cancelScheduledValues(t); this.mus.gain.setTargetAtTime(play ? 1.3 : 0, t, play ? 0.8 : 0.25);
-    if (play && !this.musTimer) { this.beat = 0; this.nextBeat = t + 0.15; this.musTimer = setInterval(() => this.compose(), 200); this.compose(); }
+    const play = want && !this.song; this.mus.gain.cancelScheduledValues(t); this.mus.gain.setTargetAtTime(play ? 0.8 : 0, t, play ? 0.3 : 0.2);
+    if (play && !this.musTimer) { this.beat = 0; this.nextBeat = t + 0.1; this.musTimer = setInterval(() => this.compose(), 200); this.compose(); }
     if (!play && this.musTimer) { clearInterval(this.musTimer); this.musTimer = null; }
   }
-  key(m, at, d, v) {
-    const c = this.ctx, f = 440 * 2 ** ((m - 69) / 12), g = c.createGain(); g.connect(this.mus);
-    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.03); g.gain.setTargetAtTime(0, at + 0.05, d / 3);
-    for (const [k, a] of [[1, 1], [2.003, 0.18], [3, 0.05]]) { const o = c.createOscillator(), q = c.createGain(); o.frequency.value = f * k; q.gain.value = a; o.connect(q).connect(g); o.start(at); o.stop(at + d * 1.8); }
+  // Tel sesi (saz, bas): kısa bir gürültü, telin boyunda dönerek sönümlenir
+  pluck(m, at, v, d = 1.1) {
+    const c = this.ctx, sr = c.sampleRate; this.strings = this.strings || {}; let b = this.strings[m];
+    if (!b) {
+      const P = sr / (440 * 2 ** ((m - 69) / 12)) - 0.5, N = Math.floor(P), fr = P - N, n = Math.floor(sr * 1.6), y = new Float32Array(n), k = m < 55 ? 0.997 : 0.9945; let lp = 0;
+      for (let i = 0; i <= N; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.45; y[i] = lp; }
+      for (let i = N + 2; i < n; i++) { const x = y[i - N] * (1 - fr) + y[i - N - 1] * fr, z = y[i - N - 1] * (1 - fr) + y[i - N - 2] * fr; y[i] = k * 0.5 * (x + z); }
+      let pk = 0; for (const x of y) pk = Math.max(pk, Math.abs(x)); for (let i = 0; i < n; i++) y[i] *= Math.min(1, (n - i) / 4000) / pk;
+      b = this.strings[m] = c.createBuffer(1, n, sr); b.copyToChannel(y, 0);
+    }
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.setValueAtTime(v, at); g.gain.setTargetAtTime(0, at + d * 0.6, d * 0.2); s.connect(g).connect(this.mus); s.start(at); s.stop(at + 1.6);
+  }
+  drum(low, at, v) { // düm ya da tek
+    const c = this.ctx, g = c.createGain(); g.connect(this.mus); g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(0.001, at + (low ? 0.3 : 0.09));
+    if (low) { const o = c.createOscillator(); o.frequency.setValueAtTime(135, at); o.frequency.exponentialRampToValueAtTime(72, at + 0.09); o.connect(g); o.start(at); o.stop(at + 0.32); }
+    else { const s = c.createBufferSource(), b = c.createBiquadFilter(); s.buffer = this.noise; b.type = 'bandpass'; b.frequency.value = 1900; b.Q.value = 1.6; s.connect(b).connect(g); s.start(at, Math.random()); s.stop(at + 0.1); }
   }
   compose() {
-    const CH = [[41, 57, 60, 64, 67], [40, 55, 59, 62, 67], [38, 53, 57, 60, 64], [36, 55, 59, 60, 64]], // Fa, Mi m, Re m, Do
-      TUNE = [72, 0, 0, 76, 0, 0, 74, 0, 71, 0, 0, 0, 67, 0, 0, 0, 69, 0, 0, 72, 0, 0, 76, 0, 74, 0, 72, 0, 67, 0, 0, 0], E = 60 / 72 / 2;
+    const _ = 0, TUNE = [69, _, 73, 74, 76, _, 76, _, 77, 76, 74, 73, 74, _, _, _, 74, _, 73, 70, 73, _, 74, _, 73, 70, 69, _, 69, _, _, _,
+      76, _, 79, 77, 76, _, 74, _, 77, 76, 74, 73, 76, _, _, _, 74, 76, 74, 73, 70, _, 73, _, 70, 69, 67, 70, 69, _, _, _],
+      BASS = [45, 45, 50, 45, 45, 50, 43, 45], E = 60 / 104 / 2;
     if (this.nextBeat < this.ctx.currentTime) this.nextBeat = this.ctx.currentTime + 0.05;
     while (this.nextBeat < this.ctx.currentTime + 0.6) {
-      const b = this.beat % 64, ch = CH[(b >> 3) % 4], t = this.nextBeat, i = b % 8;
-      if (i === 0) { this.key(ch[0], t, 3.2, 0.2); ch.slice(1).forEach((m, k) => this.key(m, t + k * 0.035, 3, 0.055)); }
-      if (i === 5) { this.key(ch[0] + 12, t, 0.8, 0.08); ch.slice(2).forEach(m => this.key(m, t, 1.2, 0.03)); }
-      const n = b >= 32 ? TUNE[b - 32] : i === 3 ? ch[3] + 12 : i === 6 ? ch[4] + 12 : 0; if (n) this.key(n, t + (b & 1 ? 0.03 : 0), 1.7, 0.075);
+      const b = this.beat % 128, i = b % 8, root = BASS[(b >> 3) % 8], t = this.nextBeat, n = TUNE[b % 64], low = b >= 64;
+      if (i === 0 || i === 4) this.drum(true, t, i ? 0.4 : 0.5); if (i === 1 || i === 3 || i === 6) this.drum(false, t, i === 6 ? 0.3 : 0.22);
+      if (i === 0 || i === 3 || i === 4 || i === 6) this.pluck(i === 6 ? root + 7 : root, t, 0.34, 0.7);
+      if (i === 2 || i === 5) for (const m of [12, 19]) this.pluck(root + m, t, 0.1, 0.4);
+      if (n) { this.pluck(low ? n - 12 : n, t, 0.42); if (low) this.pluck(n, t + 0.012, 0.16); if (!TUNE[(b + 1) % 64]) this.pluck(low ? n - 12 : n, t + E, 0.2, 0.6); } // uzun notalarda mızrap tekrarı
       this.beat++; this.nextBeat += E;
     }
   }

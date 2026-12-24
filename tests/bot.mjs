@@ -40,7 +40,7 @@ export function makeBot(sim, limit) {
       bend = Math.abs(Math.atan2(local(pts[ahead]).r, Math.abs(local(pts[ahead]).f)));
       steer = Math.atan(BASE * 2 * l.r / Math.max(l.d * l.d, 9));
     }
-    let want = Math.min(limit, bend > 0.15 ? 6.5 : 99, Math.sqrt(2 * 1.8 * Math.max(0, end - 0.2)) + 0.25);
+    let want = Math.min(limit, bend > 0.5 ? 3.8 : bend > 0.15 ? 6 : 99, Math.sqrt(2 * 1.8 * Math.max(0, end - 0.2)) + 0.25);
     if (rev) want = Math.min(want, 1.8);
     const e = want - sim.speed * dir;
     const max = CFG.steerMax + (CFG.steerFast - CFG.steerMax) * Math.min(1, Math.abs(sim.speed) / 13) ** 0.7;
@@ -48,11 +48,11 @@ export function makeBot(sim, limit) {
   };
 }
 // Bölüm başına hız sınırları (m/sn)
-export const LIMITS = [9, 5, 7, 5, 4.5, 7, 4, 5, 14, 6, 5, 5, 6];
+export const LIMITS = [9, 5, 7, 5, 4.5, 7, 4, 5, 14, 6, 5, 5, 6, 6, 6.5, 5];
 
 export function play(k, v = false, limit = LIMITS[k]) {
   const sim = new Sim(LEVELS[k]), bot = makeBot(sim, limit);
-  for (let n = 0; n < 200 / DT && !sim.result; n++) {
+  for (let n = 0; n < 260 / DT && !sim.result; n++) {
     sim.step(bot());
     if (v && n % 120 === 0) { const p = sim.truck.translation(); console.log(sim.time.toFixed(0), 'p', p.x.toFixed(1), p.y.toFixed(2), p.z.toFixed(1), 'v', sim.speed.toFixed(1), 'up', sim.units.map(u => u.up.y.toFixed(2)).join('/'), 'mafsal', sim.hitch.toFixed(2), 'yük', sim.cargoOn, 'hasar', sim.damage.toFixed(2), 'teker', sim.wheels.map(w => w.lost ? 'X' : w.contact ? 1 : 0).join(''), sim.inside); }
   }
@@ -65,7 +65,7 @@ if (globalThis.process?.argv[1]?.endsWith('bot.mjs')) {
   // Yol kendi üstünden ya da çok yakınından geçmesin
   for (const k of only) {
     const sim = new Sim(LEVELS[k]), P = sim.track.path; let run = 0; const at = P.map((p, i) => (run += i ? Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z) : 0));
-    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (at[j] - at[i] > 45 && !P[j].rev && Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z) < 16) { console.log('ÇAKIŞMA', k + 1, LEVELS[k].name, at[i].toFixed(0), at[j].toFixed(0)); bad++; i = j = 1e9; }
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (at[j] - at[i] > 45 && !P[j].rev && !(P[i].tight && P[j].tight) && Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z) < (P[i].tight || P[j].tight ? 10.4 : 16)) { console.log('ÇAKIŞMA', k + 1, LEVELS[k].name, at[i].toFixed(0), at[j].toFixed(0)); bad++; i = j = 1e9; }
     sim.free();
   }
   for (const k of only) {

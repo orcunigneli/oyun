@@ -14,6 +14,8 @@ export const CFG = {
   wheelR: 0.52, wheelW: 0.36, mountY: 0.35, travel: 0.55, grip: 1.0,
   engine: 40000, power: 250000, reverse: 26000, brake: 150000, brakeGrip: 1.45, coast: 0.09, maxSpeed: 17, maxReverse: 4,
   steerMax: 0.68, steerFast: 0.16, steerRate: 1.7,
+  leanOn: 0.04, leanOff: 0.02,    // "tıs" sesi için yatma açısı (radyan)
+  squeal: 4.2,                   // lastik sesi için savrulma ivmesi (m/sn²)
   hitSpeed: 1.5, hitRange: 5,    // bu hızdan sert çarpma hasar verir; aralık büyüdükçe TIR dayanıklı olur
   landSpeed: 5.5, landRange: 4.5, // yüksekten sert düşüş
 };
@@ -81,7 +83,7 @@ export class Sim {
     this.items = [];   // hareketli nesneler (görüntü bunları izler)
     this.events = [];  // ses ve efektler için
     this.time = 0; this.clock = 0; this.started = false;
-    this.steer = 0; this.speed = 0; this.hold = 0; this.flip = 0; this.short = 0;
+    this.steer = 0; this.speed = 0; this.skid = 0; this.hold = 0; this.flip = 0; this.short = 0;
     this.result = null; this.damage = 0; this.inside = 0; this.posters = []; this.loosen = [];
     this.buildTrack();
     this.buildTruck();
@@ -222,7 +224,6 @@ export class Sim {
     this.braking = brake > 0.2; this.reversing = v < -0.3 && t <= 0; this.engineLoad = Math.abs(engine) / c.engine;
     const driven = this.wheels.filter(w => w.driven && !w.lost && w.contact).length || 1;
     const inContact = this.wheels.filter(w => w.contact).length || 1;
-    this.skid = 0;
 
     // Sıra her adımda ters çevrilir, yoksa TIR hafifçe bir yana çeker
     this.odd = !this.odd;
@@ -267,7 +268,7 @@ export class Sim {
         jf = clamp(want, -cap, cap);
       } else if (w.driven) jf = engine * DT / driven;
       const cap = c.grip * (brake > 0.2 ? c.brakeGrip : 1) * jn, mag = Math.hypot(js, jf);
-      if (mag > cap) { const k = cap / mag; js *= k; jf *= k; w.slip = 1 - k; if (av > 2 && jn > 20) this.skid = Math.max(this.skid, w.slip); }
+      if (mag > cap) { const k = cap / mag; js *= k; jf *= k; w.slip = 1 - k; }
       push(add(mul(s, js), mul(f, jf)));
       w.w0 = vf / c.wheelR; w.spin += w.w0 * DT;
     }
@@ -283,24 +284,33 @@ export class Sim {
       if (i === 1) this.hitch = yaw;
       if (Math.abs(yaw) > lim) apply(A.up, clamp(-(yaw - Math.sign(yaw) * lim) * 400000 - dot(wr, A.up) * 25000, -160000, 160000));
     }
-    this.sway();
+    this.sway(); this.sounds();
     this.up = T.up; this.fwd = T.fwd;
   }
-  // Gövde bir yana yatıp yaylar sıkışınca körükler hava atar: "tıs"
+  // Çekici ya da dorse belli bir açıdan fazla yana yatınca körükler uzun bir "tısss" ile hava atar.
+  // Aynı yana yeniden ses çıkması için önce doğrulması gerekir.
   sway() {
     this.hissT = (this.hissT || 0) - DT;
     for (const un of this.units) {
-      let l = 0, r = 0, n = 0;
-      for (const w of this.wheels) if (w.unit === un && !w.lost) { if (w.x > 0) l += w.len; else r += w.len; n++; }
-      const lean = n ? (l - r) / (n / 2) : 0; // metre
-      un.lean = (un.lean ?? lean) + (lean - (un.lean ?? lean)) * 0.08;
-      un.ref = un.ref ?? un.lean;
-      const d = un.lean - un.ref;
-      if (Math.abs(d) > 0.024) {
-        un.ref = un.lean;
-        if (this.hissT <= 0 && Math.abs(this.speed) > 0.5) { this.hissT = 0.42; this.events.push({ type: 'hiss', v: Math.min(1, 0.25 + Math.abs(d) * 12), side: Math.sign(d) }); }
+      const roll = Math.asin(clamp(un.left.y, -1, 1)); un.roll = (un.roll ?? roll) + (roll - (un.roll ?? roll)) * 0.06;
+      const a = Math.abs(un.roll), side = Math.sign(un.roll);
+      if (a < CFG.leanOff) un.leaned = 0;
+      if (a > CFG.leanOn && un.leaned !== side && Math.abs(this.speed) > 0.5) {
+        un.leaned = side;
+        if (this.hissT <= 0) { this.hissT = 1.6; this.events.push({ type: 'hiss', v: clamp(a / CFG.leanOn - 0.6, 0.4, 1), side }); }
       }
     }
+  }
+  // Lastik sesi: yalnızca süratli ya da ani dönüşte (yana savrulma ivmesi yüksekken).
+  // Havalı fren: hız belirgin düşünce hava boşalır; hafif dokunuşta ve arka arkaya çalmaz.
+  sounds() {
+    const T = this.units[0], lat = Math.abs(this.speed * dot(T.b.angvel(), T.up));
+    const want = Math.abs(this.speed) > 4 ? clamp((lat - CFG.squeal) / 3, 0, 1) : 0;
+    this.skid += (want - this.skid) * (want > this.skid ? 0.05 : 0.03);
+    const v = Math.abs(this.speed); this.airT = (this.airT || 0) - DT;
+    if (this.braking && !this.result) { if (!this.brakeFrom) this.brakeFrom = v; }
+    else this.brakeFrom = 0;
+    if (this.brakeFrom && this.brakeFrom - v > 2.6 && this.airT <= 0) { this.airT = 5; this.events.push({ type: 'air', v: clamp(this.brakeFrom / 12, 0.4, 1) }); }
   }
   // Tekerleğe hasar ver; canı bitince kopar
   hurt(w, amount) {

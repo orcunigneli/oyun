@@ -4,9 +4,9 @@ import { View } from './view.js';
 import { Audio } from './audio.js';
 
 const $ = s => document.querySelector(s);
-const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit4')) || {}; } catch { return {}; } })();
+const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit5')) || {}; } catch { return {}; } })();
 const audio = new Audio();
-let view, sim, cur = 0, state = 'menu', acc = 0, last = 0, doneAt = 0;
+let view, sim, cur = 0, state = 'load', acc = 0, last = 0, doneAt = 0;
 const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
 const fmt = x => { const t = Math.floor(x * 10 + 1e-6) / 10; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
 const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
@@ -28,7 +28,7 @@ function result() {
   $('#endS').innerHTML = r.win ? starRow(r.stars) : '';
   $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full ? 'ok' : ''}">Yük ${r.cargo} / ${r.total}</li><li class="${r.lost ? '' : 'ok'}">Hasar %${Math.round(r.damage * 100)} (en çok %30)</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Poster') ? 'Posterli tabelalara dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
   $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
-  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit4', JSON.stringify(saves)); }
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit5', JSON.stringify(saves)); }
 }
 function input() {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
@@ -40,14 +40,14 @@ function input() {
 }
 let forced = null, stuck = 0;
 function advance(dt) {
-  if (state === 'play' || state === 'end' || state === 'menu') {
+  if (state === 'play' || state === 'end' || state === 'menu' || state === 'load') {
     acc += Math.min(dt, 0.066);
     while (acc >= DT) { acc -= DT; sim.step(state === 'play' ? (forced ? forced() : input()) : { throttle: 0, steer: 0 }); }
   }
   const p = sim.truck.translation(), tryIn = input();
   stuck = sim.damage > 0.2 && Math.abs(sim.speed) < 0.3 && tryIn.throttle ? stuck + dt : 0;
   for (const e of sim.events) {
-    if (state === 'menu') continue; audio.event(e);
+    if (state === 'menu' || state === 'load') continue; audio.event(e);
     if (e.type === 'crash' || e.type === 'land') { const v = e.v / 7; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); }
     if (e.type === 'crash' && e.v > 2) { view.burst(e.p, 0xffc93c, 6, 4); view.burst(e.p, 0x8d8790, 7, 3); }
     if (e.type === 'splash') view.burst({ x: e.p.x, y: e.p.y + 1, z: e.p.z }, 0xe8fffb, 26, 8);
@@ -70,19 +70,26 @@ function hud() {
 }
 function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t;
-  if (!window.__manual) { advance(dt); view.render(acc / DT, dt, state === 'menu'); }
+  if (!window.__manual) { advance(dt); view.render(acc / DT, dt, state === 'menu' || state === 'load'); }
   requestAnimationFrame(frame);
 }
 const camera = () => { view.mode = (view.mode + 1) % 3; view.orbit.yaw = view.orbit.pitch = 0; view.snap = true; };
-const sound = () => { audio.start(); $('#snd').textContent = audio.toggle() ? 'Ses açık' : 'Ses kapalı'; };
-const music = () => { audio.start(); $('#mus').textContent = audio.toggleMusic() ? 'Müzik açık' : 'Müzik kapalı'; };
+const labels = () => { $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı'; $('#mus').textContent = audio.musOn ? 'Müzik açık' : 'Müzik kapalı'; $('#song').textContent = audio.song ? 'Şarkımı kaldır' : 'Kendi şarkımı seç'; };
+const sound = () => { audio.start(); audio.toggle(); audio.music(state === 'menu'); labels(); };
+const music = () => { audio.start(); audio.toggleMusic(); labels(); };
+// Seçilen şarkı yalnızca bu tarayıcıda saklanır
+const store = (mode, f) => new Promise((ok, no) => { const q = indexedDB.open('devirme', 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onerror = () => no(q.error); q.onsuccess = () => { const x = f(q.result.transaction('s', mode).objectStore('s')); x.onsuccess = () => ok(x.result); x.onerror = () => no(x.error); }; });
+const song = b => { audio.setSong(b); labels(); };
+$('#song').onclick = () => { if (audio.song) { song(null); store('readwrite', s => s.delete('song')).catch(() => {}); } else $('#file').click(); };
+$('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (!audio.musOn) audio.toggleMusic(); song(f); store('readwrite', s => s.put(f, 'song')).catch(() => {}); };
+store('readonly', s => s.get('song')).then(b => { if (b && !audio.song) song(b); }).catch(() => {});
 const pause = () => { if (state === 'play') show('pause'); else if (state === 'pause') show('play'); };
 
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && state === 'play') e.preventDefault();
   if (e.repeat) return; keys.add(e.code);
-  if (e.code === 'KeyR' && state !== 'menu') play(cur); else if (e.code === 'KeyC' && state === 'play') camera();
-  else if (e.code === 'KeyM') sound(); else if (e.code === 'Escape' || e.code === 'KeyP') pause();
+  if (e.code === 'KeyR' && state !== 'menu' && state !== 'load') play(cur); else if (e.code === 'KeyC' && state === 'play') camera();
+  else if (e.code === 'KeyM' && state !== 'load') sound(); else if (e.code === 'Escape' || e.code === 'KeyP') pause();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); for (const k in touch) touch[k] = 0; if (state === 'play' && sim.started) pause(); });
@@ -91,11 +98,9 @@ $('#again').onclick = $('#restart').onclick = $('#pAgain').onclick = () => play(
 $('#next').onclick = () => play(cur + 1);
 $('#resume').onclick = pause; $('#pauseB').onclick = pause; $('#camB').onclick = e => { camera(); e.currentTarget.blur(); };
 $('#toMenu').onclick = $('#pMenu').onclick = () => { load(cur); show('menu'); };
-$('#mus').onclick = music; $('#mus').textContent = audio.musOn ? 'Müzik açık' : 'Müzik kapalı';
-// Tarayıcılar sese ancak ilk dokunuştan sonra izin verir
-for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { audio.start(); audio.music(state === 'menu'); }, { once: true });
+$('#mus').onclick = music;
 document.addEventListener('visibilitychange', () => audio.music(state === 'menu' && !document.hidden));
-$('#snd').onclick = sound; $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı';
+$('#snd').onclick = sound; labels();
 for (const b of document.querySelectorAll('[data-t]')) {
   const k = b.dataset.t, set = v => e => { e.preventDefault(); touch[k] = v; b.classList.toggle('down', !!v); };
   b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); set(1)(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(0));
@@ -108,6 +113,8 @@ cv.addEventListener('pointerup', () => { drag = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); view.orbit.zoom = Math.max(0.55, Math.min(2.2, view.orbit.zoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 
 try {
-  await initPhysics(); view = new View(cv); load(0); show('menu'); $('#load').remove(); requestAnimationFrame(frame);
-  window.__oyun = { play, advance, get sim() { return sim; }, view, set forced(f) { forced = f; }, get state() { return state; }, acc: () => acc / DT };
+  await initPhysics(); view = new View(cv); load(0); requestAnimationFrame(frame);
+  // Tarayıcılar sese ancak bir tıklamadan sonra izin verir; bu yüzden önce "Başla" düğmesi çıkar
+  $('#load').innerHTML = '<b>Devirme!</b><button id="go">Başla</button>'; $('#go').onclick = () => { audio.start(); $('#load').remove(); show('menu'); }; $('#go').focus();
+  window.__oyun = { audio, play, advance, get sim() { return sim; }, view, set forced(f) { forced = f; }, get state() { return state; }, acc: () => acc / DT };
 } catch (e) { console.error(e); $('#load').textContent = 'Oyun açılamadı. Tarayıcın 3B grafikleri desteklemiyor olabilir. Chrome veya Edge ile dene.'; }
