@@ -5,7 +5,7 @@ import { Track, ribbonMesh, SOLID } from './track.js';
 export const DT = 1 / 120;
 const G = 9.81;
 export const WATER = -11;
-export const TRAIN = { every: 19, speed: 22, range: 48 }; // kaç saniyede bir geçer, hızı, görünen yarı yol
+export const TRAIN = { every: 25, speed: 16, range: 48, cars: 8, block: 5.2 }; // kaç saniyede bir geçer, hızı, görünen yarı yol, vagon, geçidi kapattığı süre
 const GROUND = 1, TRUCK = 2, CARGO = 4, PROP = 8, ALL = 0xffff;
 const groups = (m, f) => ((m << 16) | f) >>> 0;
 
@@ -17,7 +17,7 @@ export const CFG = {
   steerMax: 0.68, steerFast: 0.16, steerRate: 1.7,
   leanOn: 0.04, leanOff: 0.02,    // "tıs" sesi için yatma açısı (radyan)
   squeal: 4.2,                   // lastik sesi için savrulma ivmesi (m/sn²)
-  pit: 0.17,                     // çukur derinliği (m)
+  pit: 0.27, pitSpeed: 12.5,     // çukur derinliği (m); yalnızca bu hızın üstünde hasar verir (m/sn)
   hitSpeed: 1.5, hitRange: 5,    // bu hızdan sert çarpma hasar verir; aralık büyüdükçe TIR dayanıklı olur
   landSpeed: 5.5, landRange: 4.5, // yüksekten sert düşüş
 };
@@ -78,14 +78,14 @@ export class Sim {
   constructor(level) {
     this.level = level;
     this.rig = level.rig || 'tir';
-    this.track = new Track(this.rig === 'cift' ? 20 : 11);
+    this.track = new Track(this.rig === 'cift' ? 20 : 11, level.y || 0);
     level.build(this.track); this.track.finish(this.rig === 'cift' ? 0.5 : 0);
     this.pits = this.track.pits;
     this.world = new RAPIER.World(V(0, -G, 0));
     this.world.timestep = DT;
     this.items = [];   // hareketli nesneler (görüntü bunları izler)
     this.events = [];  // ses ve efektler için
-    this.time = 0; this.clock = 0; this.started = false;
+    this.time = 0; this.clock = 0; this.run = 0; this.started = false;
     this.steer = 0; this.speed = 0; this.skid = 0; this.hold = 0; this.flip = 0; this.short = 0;
     this.result = null; this.damage = 0; this.inside = 0; this.glass = []; this.loosen = [];
     this.buildTrack();
@@ -105,6 +105,9 @@ export class Sim {
       const m = ribbonMesh(r.pts);
       w.createCollider(RAPIER.ColliderDesc.trimesh(m.v, new Uint32Array([...m.top, ...m.side]), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
         .setFriction(0.9).setCollisionGroups(g));
+    }
+    for (const L of this.track.lots) if (!L.bare) for (const s of [-1, 1]) { // alan kenarındaki parmaklık
+      const x = s * (L.w / 2 + 0.1); w.createCollider(RAPIER.ColliderDesc.cuboid(0.06, 0.5, L.len / 2).setTranslation(L.x - Math.cos(L.yaw) * x, L.y + 0.5, L.z + Math.sin(L.yaw) * x).setRotation(yawQ(L.yaw)).setFriction(0.3).setCollisionGroups(g));
     }
     const fixed = (desc, o, dy) => w.createCollider(desc.setTranslation(o.x, o.y + dy, o.z).setRotation(yawQ(o.yaw)).setFriction(0.5).setCollisionGroups(g));
     for (const o of this.track.objects) {
@@ -148,13 +151,15 @@ export class Sim {
   }
   buildTrain() {
     const k = this.track.crossing; if (!k) return;
-    this.train = { k, cars: [0, 1, 2].map(i => { const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(k.x, WATER - 30, k.z).setRotation(yawQ(k.yaw + Math.PI / 2)));
+    this.train = { k, cars: Array.from({ length: TRAIN.cars }, (_, i) => { const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(k.x, WATER - 30, k.z).setRotation(yawQ(k.yaw + Math.PI / 2)));
       const c = this.world.createCollider(RAPIER.ColliderDesc.cuboid(1.3, 1.6, 4.5).setFriction(0.2).setCollisionGroups(groups(PROP, TRUCK | CARGO)), b); return { b, c, it: this.track_item('car', b, { first: i === 0 }) }; }) };
   }
+  // Tren saati oyuncu gaza basınca işler
+  trainAt() { const k = this.train.k, a = TRAIN.every - TRAIN.block - 1; return (((this.run + a - k.first) % TRAIN.every) + TRAIN.every) % TRAIN.every; }
   // Trenin geçide varmasına kalan süre; tren geçitteyken 0
-  trainIn() { const t = (this.clock + 9) % TRAIN.every, a = TRAIN.every - 2.6, b = a + 2.2; return t < a ? a - t : t < b ? 0 : a + TRAIN.every - t; }
+  trainIn() { const t = this.trainAt(), a = TRAIN.every - TRAIN.block - 1, b = a + TRAIN.block; return t < a ? a - t : t < b ? 0 : a + TRAIN.every - t; }
   stepTrain() {
-    if (!this.train) return; const { k, cars } = this.train, t = (this.clock + 9) % TRAIN.every, head = -6 + (t - (TRAIN.every - 2.6)) * TRAIN.speed;
+    if (!this.train) return; const { k, cars } = this.train, t = this.trainAt(), head = -2 + (t - (TRAIN.every - TRAIN.block - 1)) * TRAIN.speed;
     cars.forEach((c, i) => { let s = head - 4.5 - i * 9.4; if (s < -TRAIN.range) { const s2 = s + TRAIN.every * TRAIN.speed; if (s2 < TRAIN.range) s = s2; } const on = Math.abs(s) < TRAIN.range, x = Math.sin(k.yaw + Math.PI / 2), z = Math.cos(k.yaw + Math.PI / 2);
       c.b.setNextKinematicTranslation(V(k.x + x * s, on ? k.y + 1.95 : WATER - 30, k.z + z * s)); c.on = on; });
     const near = this.trainIn(); if (near < 1.4 && !this.hooted) { this.hooted = true; if (Math.hypot(this.truck.translation().x - k.x, this.truck.translation().z - k.z) < 60) this.events.push({ type: 'train' }); } if (near > 5) this.hooted = false; this.alarm = near < 3.2;
@@ -256,7 +261,7 @@ export class Sim {
       if (!hit) { w.len = Math.min(c.travel, w.len + 3 * DT); w.spin += w.w0 * DT || 0; continue; }
       // Çukur: tekerlek çukurun içindeyken zemin o kadar aşağıda sayılır
       let deep = 0; const hp = hit.witness1; for (const h of this.pits) { const dx = hp.x - h.x, dz = hp.z - h.z, d2 = (dx * dx + dz * dz) / (h.r * h.r); if (d2 < 1 && Math.abs(hp.y - h.y) < 1) deep = Math.max(deep, CFG.pit * Math.min(1, (1 - d2) * 2)); }
-      if (deep > 0.08 && !w.pit) { w.pit = true; if (av > 1.5) this.events.push({ type: 'land', v: 1.2 + av * 0.25 }); if (av > 9 && !this.result) this.hurt(w, (av - 9) * 0.04); if (w.lost) continue; } else if (!deep) w.pit = false;
+      if (deep > 0.08 && !w.pit) { w.pit = true; if (av > 1.5) this.events.push({ type: 'land', v: 1.2 + av * 0.25 }); if (av > CFG.pitSpeed && !this.result) this.hurt(w, 0.05 + (av - CFG.pitSpeed) * 0.08); if (w.lost) continue; } else if (!deep) w.pit = false;
       const L = hit.time_of_impact + deep; if (L > c.travel) { w.len = c.travel; w.contact = false; continue; }
       w.len = L;
       let n = hit.normal1; if (dot(n, up) < 0) n = mul(n, -1);
@@ -390,6 +395,7 @@ export class Sim {
     for (const it of this.items) { it.p0 = it.p1; it.q0 = it.q1; }
     this.clock += DT;
     if (!this.started && (input.throttle || input.steer)) this.started = true;
+    if (this.started) this.run += DT;
     if (this.started && !this.result) this.time += DT;
     this.drive(input);
     this.stepLift(); this.stepTrain();

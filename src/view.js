@@ -191,7 +191,7 @@ function labelTexture(draw, w = 256, h = 256) {
 
 export class View {
   constructor(canvas) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap;
     this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12;
     this.scene = new THREE.Scene();
@@ -331,8 +331,8 @@ export class View {
   yard(g, L) {
     const p = new THREE.Group(); p.position.set(L.x, L.y, L.z); p.rotation.y = L.yaw; const n = Math.round(L.len / 3);
     for (const s of [-1, 1]) {
-      const x = s * (L.w / 2 + 0.06); for (let i = 0; i <= n; i++) p.add(box(0.1, 1.15, 0.1, C.dark, x, 0.45, -L.len / 2 + i * L.len / n, 0));
-      for (const y of [0.55, 0.95]) p.add(box(0.06, 0.1, L.len, y > 0.6 ? C.red : C.white, x, y, 0, 0));
+      const x = s * (L.w / 2 + 0.06); if (!L.bare) for (let i = 0; i <= n; i++) p.add(box(0.1, 1.15, 0.1, C.dark, x, 0.45, -L.len / 2 + i * L.len / n, 0));
+      if (!L.bare) for (const y of [0.55, 0.95]) p.add(box(0.06, 0.1, L.len, y > 0.6 ? C.red : C.white, x, y, 0, 0));
       for (let i = 1; i < L.len / 4.5; i++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.13), mat(0xe9e2cf, { polygonOffset: true, polygonOffsetFactor: -2 })); l.rotation.x = -Math.PI / 2; l.position.set(s * (L.w / 2 - 1.6), 0.015, -L.len / 2 + i * 4.5); l.receiveShadow = true; p.add(l); }
     }
     const Z = this.sim.track.zoneData, s = Math.sin(L.yaw), c = Math.cos(L.yaw), f = (Z.x - L.x) * s + (Z.z - L.z) * c;
@@ -346,11 +346,21 @@ export class View {
     }
     g.add(bake(p));
   }
-  // Çukurlar: kırık kenarlı koyu leke, içi basamaklı
+  // Çukurlar: yolun üstünde kırık kenar ve maske, altında gerçek derinliği olan çanak. Çanak yalnızca maskenin içinde görünür
   holes(g, pits) {
-    const blob = (r, seed, k) => { const s = new THREE.Shape(); for (let i = 0; i <= 13; i++) { const a = (i % 13) / 13 * 6.283, q = r * (k + 0.16 * Math.sin(a * 3 + seed) + 0.1 * Math.sin(a * 5 + seed * 2.3)); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } return new THREE.ShapeGeometry(s); };
-    pits.forEach((p, n) => { const q = new THREE.Group(); q.position.set(p.x, p.y + 0.02, p.z); q.rotation.set(-Math.atan(p.slope || 0), p.yaw, -(p.bank || 0) * Math.PI / 180, 'YXZ');
-      [[1.22, 0x7d7a86], [1.02, 0x2a2833], [0.72, 0x15141b]].forEach(([k, col], i) => { const m = mesh(blob(p.r, n * 1.7, k), mat(col, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 - i * 2, polygonOffsetUnits: -4 - i * 2 }), 0, i * 0.004, i === 2 ? 0.05 : 0, false); m.rotation.x = -Math.PI / 2; q.add(m); }); g.add(q); });
+    const edge = (r, seed, k, n = 26) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.2832, q = r * (k + 0.13 * Math.sin(a * 3 + seed) + 0.08 * Math.sin(a * 5 + seed * 2.3)); return [Math.cos(a) * q, Math.sin(a) * q]; });
+    const flat = pts => new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
+    const rim = mat(0x8a8792, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    pits.forEach((p, n) => {
+      const q = new THREE.Group(), ref = 1 + n % 250; q.position.set(p.x, p.y + 0.02, p.z); q.rotation.set(-Math.atan(p.slope || 0), p.yaw, -(p.bank || 0) * Math.PI / 180, 'YXZ');
+      const a = mesh(flat(edge(p.r, n * 1.7, 1.2)), rim, 0, 0, 0, false); a.rotation.x = -Math.PI / 2;
+      const hole = edge(p.r, n * 1.7, 1.02), m = mesh(flat(hole), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, stencilWrite: true, stencilRef: ref, stencilZPass: THREE.ReplaceStencilOp }), 0, 0.004, 0, false); m.rotation.x = -Math.PI / 2; m.renderOrder = 1;
+      const v = [], col = [], idx = [], N = hole.length, rings = [[1, 0, 0.1], [0.9, 0.2, 0.045], [0.68, 0.42, 0.018], [0, 0.5, 0.008]]; // [genişlik, derinlik, açıklık]
+      for (const [k, d, c] of rings) for (const [i, [x, y]] of hole.entries()) { v.push(x * k, -d * (1 + 0.12 * Math.sin(i * 2.1 + n)), -y * k); col.push(c, c * 0.93, c * 0.95); }
+      for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < N; i++) { const A = r * N + i, B = r * N + (i + 1) % N; idx.push(A, B, A + N, B, B + N, A + N); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+      const b = mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false, stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc }), 0, 0, 0, false); b.renderOrder = 2; q.add(a, m, b); g.add(q);
+    });
   }
   // Hemzemin geçit: ray köprüsü, iki tünel ağzı ve ışıklı levhalar
   crossing(g, k) {

@@ -7,7 +7,7 @@ import * as skor from './scores.js';
 const $ = s => document.querySelector(s);
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 // Yollar değiştiğinde yıldızlar kalır, en iyi süreler yeniden başlar
-const saves = read('devirme.kayit8', null) || Object.fromEntries(Object.entries(read('devirme.kayit7', null) || read('devirme.kayit6', null) || read('devirme.kayit5', {})).map(([k, v]) => [k, { stars: v.stars }]));
+const saves = read('devirme.kayit9', null) || Object.fromEntries(Object.entries(read('devirme.kayit8', null) || read('devirme.kayit7', null) || read('devirme.kayit6', null) || read('devirme.kayit5', {})).map(([k, v]) => [k, { stars: v.stars }]));
 const garage = { owned: [0], paint: 0, ...read('devirme.garaj', {}) }, stars = () => LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0);
 const audio = new Audio();
 let view, sim, cur = 0, state = 'load', acc = 0, last = 0, doneAt = 0;
@@ -50,7 +50,7 @@ function result() {
   $('#endB').innerHTML = ''; if (r.win) { const i = cur; skor.submit(i, r).then(me => skor.board(i)).then(b => { if (cur === i && state === 'end') { fillBoard($('#endB'), b.list, 5); best[i] = b.list[0]; } }); }
   $('#share').hidden = !r.win; $('#share').textContent = 'Paylaş';
   $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
-  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; write('devirme.kayit8', saves); }
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; write('devirme.kayit9', saves); }
 }
 function input() {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;

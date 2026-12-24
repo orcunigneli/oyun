@@ -28,7 +28,7 @@ export const LEVELS = [
     name: 'Geri Vites', theme: 'aksam', hint: 'Dönüş tek hamlede olmaz: önce ileri, sonra geri geri karşı bölmeye, sonra yola.',
     cargo: [...row('barrel', 4, -0.2, 1.05), ['barrel', 0, -4.6]], need: 6, par: 145,
     build(t) {
-      t.road(17).walls(7, 3.8).road(24, { dh: 4.5 }).corner(-1, 6.6).road(12, { w: 4.8 }).road(6, { w: 5.4 }).uturn(-1).turn(-60, 20).road(22, { dh: -3.5, w: 5 }).road(4).corner(1, 6.6).road(10).park('geri', 1);
+      t.road(17).walls(7, 3.8).road(24, { dh: 4.5 }).corner(-1, 6.6).road(12, { w: 4.8 }).road(6, { w: 5.4 }).uturn(1).turn(-60, 20).road(22, { dh: -3.5, w: 5 }).road(4).corner(1, 6.6).road(10).park('geri', 1);
     },
   },
   {
@@ -51,7 +51,7 @@ export const LEVELS = [
     name: 'Çift Römork', theme: 'aksam', rig: 'cift', hint: 'Arkada ikinci bir römork var. Virajlara geniş gir.',
     cargo: [...row('crate', 3, -0.2, 1.15), ...row('barrel', 2, -3.2, 1.1, 0, 2)], need: 7, par: 110,
     build(t) {
-      t.road(26).turn(70, 26).slalom([1, -1, 1], { gap: 38, w: 10.8 }).road(10, { w: 5 }).turn(-180, 18).road(14, { w: 5.4 }).road(24, { dh: 3.4 }).turn(60, 26).road(10, { w: 4.5, bank: 6 }).road(24, { dh: -3.4, bank: 0 }).walls(10, 3.8).turn(-60, 26).road(20, { w: 5.4 }).lot(62, 14);
+      t.road(26).turn(70, 26).makas(3, { half: 38, open: 4.8 }).road(10, { w: 5 }).turn(-180, 18).road(14, { w: 5.4 }).road(24, { dh: 3.4 }).turn(60, 26).road(10, { w: 4.5, bank: 6 }).road(24, { dh: -3.4, bank: 0 }).walls(10, 3.8).turn(-60, 26).road(20, { w: 5.4 }).lot(62, 14);
       t.gate(0, -48, 4.6).aisle(0, -20, 3, [-8, 0, 8]).put('container', -5.5, -20).put('container', 5.5, -20, { color: 1 }).put('barrier', 0, -3);
       t.zone(0, -20, 0, { l: 22 });
     },
@@ -73,15 +73,15 @@ export const LEVELS = [
       t.put('block', 0.7, -76).put('block', -0.6, -76).put('block', -1.9, -76).put('wall', -4.4, -72);
       t.put('block', -0.7, -47).put('cam', 2, -47, { rot: 180 }).put('cam', -3.2, -60, { rot: 180 });
       t.put('block', 0.6, -18).put('cam', -2, -18, { rot: 180 });
-      t.road(20, { w: 5.2 }).corner(1, 6.6).slalom([-1, 1, -1]).road(20, { dh: 3.5, w: 5 }).road(6, { w: 6.6 }).turn(-60, 21, { wall: true }).road(10, { w: 5.4 }).park('geri', -1);
+      t.road(20, { w: 5.2 }).corner(1, 6.6).makas(3).road(20, { dh: 3.5, w: 5 }).road(6, { w: 6.6 }).turn(-60, 21, { wall: true }).road(10, { w: 5.4 }).park('geri', -1);
     },
   },
   {
-    name: 'Uçuş', theme: 'aksam', hint: 'Boşluğu geçmek için gaza bas, sonra hemen toparlan.',
+    name: 'Uçuş', theme: 'aksam', y: 5, hint: 'Boşluk geniş: sonuna kadar gaza bas, yoksa denize düşersin.',
     cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 85,
     build(t) {
-      t.smoothRun = true; t.road(50).road(14, { dh: 1.1, shape: 'kick' }).gap(5, -0.9).road(22, { w: 7, dh: -1.4 }).road(24, { w: 5 });
-      t.turn(90, 21).slalom([1, -1]).corner(-1, 7).road(42).road(12, { dh: 0.7, shape: 'kick' }).gap(4, -0.7).road(20, { w: 7, dh: -1 }).road(28, { w: 5 }).walls(6, 4).lot(46, 13);
+      t.smoothRun = true; t.road(50).road(14, { dh: 1.1, shape: 'kick' }).gap(9, -2).road(18, { w: 7, dh: -3.2, shape: 'linear' }).road(8).road(24, { w: 5 });
+      t.turn(90, 21).slalom([1, -1]).corner(-1, 7).road(42).road(12, { dh: 0.7, shape: 'kick' }).gap(8, -1.9).road(18, { w: 7, dh: -3, shape: 'linear' }).road(8).road(28, { w: 5 }).walls(6, 4).lot(46, 13);
       t.gate(0, -34, 4.4).aisle(0, -14, 2.85).put('container', -5, -14).put('container', 5, -14, { color: 1 }).put('barrier', 0, -2);
       t.zone(0, -14);
     },
@@ -90,14 +90,14 @@ export const LEVELS = [
     name: 'Asansör', theme: 'sis', hint: 'Bütün tekerlekler platformdayken tamamen dur ve bekle.',
     cargo: [...row('crate', 2, -0.2, 1.15), ...row('barrel', 2, -2.6, 1.1)], need: 6, par: 165,
     build(t) {
-      t.road(18).corner(-1, 6.4).road(20).lift(19, 5).road(18).uturn(-1).turn(-60, 20).road(12, { w: 4.5, bank: -7 }).road(12, { bank: 0 }).rails(22).road(20, { w: 5.4 }).turn(70, 20).slalom([-1, 1, -1]).turn(-50, 20).road(16, { w: 5.4 }).park('u', 1);
+      t.road(18).corner(-1, 6.4).road(20).lift(19, 5).road(18).uturn(1).turn(-60, 20).road(12, { w: 4.5, bank: -7 }).road(12, { bank: 0 }).rails(22).road(20, { w: 5.4 }).turn(70, 20).slalom([-1, 1, -1]).turn(-50, 20).road(16, { w: 5.4 }).park('u', 1);
     },
   },
   {
-    name: 'Tren Gibi', theme: 'sonbahar', rig: 'cift', hint: 'Geçitte zil çalıyorsa bekle, tren geliyor! İki römork uzun, geçmeye yetecek zaman bırak.',
+    name: 'Tren Gibi', theme: 'sonbahar', rig: 'cift', hint: 'Trenden önce geçide yetiş! Geç kalırsan uzun treni beklersin.',
     cargo: [...row('barrel', 3, -0.2, 1.1), ...row('ball', 2, -3.2, 1.2, 0, 2)], need: 6, par: 150,
     build(t) {
-      t.train().road(24, { dh: 3 }).turn(-80, 26).road(34, { w: 5 }).rails(26, { w: 1.2 }).road(28, { w: 5.4 }).turn(50, 26).road(32).seesaw(26, 1.3).road(24).turn(70, 26).road(10, { w: 5.2 }).turn(-40, 26).road(22, { w: 5.2 }).walls(8, 3.8).lot(62, 14);
+      t.road(20, { w: 6 }).turn(-30, 40).road(14).turn(30, 40).road(8, { w: 5.4 }).train(16).road(24, { dh: 3 }).turn(-80, 26).road(34, { w: 5 }).rails(26, { w: 1.2 }).road(28, { w: 5.4 }).turn(50, 26).road(32).seesaw(26, 1.3).road(24).turn(70, 26).road(10, { w: 5.2 }).turn(-40, 26).road(22, { w: 5.2 }).walls(8, 3.8).lot(62, 14);
       t.gate(0, -48, 4.5).aisle(0, -20, 3, [-8, 0, 8]).put('container', -5.5, -20).put('container', 5.5, -20).put('wall', 0, -4);
       t.zone(0, -20, 0, { l: 22 });
     },
@@ -106,10 +106,10 @@ export const LEVELS = [
     name: 'Cam Sokağı', theme: 'gece', hint: 'En ufak hatada biter. Dorsenin arkasını da düşün!',
     cargo: row('crate', 3, -0.2, 1.15), need: 5, par: 115,
     build(t) {
-      t.road(24).corner(1, 6.4).road(22, { dh: 4, w: 5 }).road(4).corner(-1, 6.4).road(20, { w: 5 }).rails(24).road(18, { w: 5.2 }).turn(60, 20).road(14).lot(132, 15, { path: false });
-      t.way(0, -131).way(0, -112).way(1.2, -105).way(3.4, -95).way(4, -89).way(4, -80).way(2.4, -72).way(-2.4, -60).way(-4, -53).way(-4, -46).way(-2.6, -39).way(-0.5, -33).way(0, -28).way(0, -4);
-      t.gate(0, -118, 4.2).gate(4, -84, 4.2).gate(-4, -48, 4.2).gate(0, -26, 3.9).aisle(0, -13.5, 2.7);
-      t.put('container', -4, -84).put('container', 4.4, -48, { color: 1 }).put('barrier', 0, -2);
+      t.road(24).corner(1, 6.4).road(22, { dh: 4, w: 5 }).road(4).corner(-1, 6.4).road(20, { w: 5 }).rails(24).road(18, { w: 5.2 }).turn(60, 20).road(14).lot(132, 17.4, { path: false });
+      t.way(0, -131).way(0, -112).way(1.2, -105).way(3.4, -95).way(4, -89).way(4, -80).way(2.4, -74).way(-2.4, -63).way(-4, -56).way(-4, -50).way(-2.5, -43).way(-0.4, -36).way(0, -31).way(0, -4);
+      t.gate(0, -118, 4.2).gate(4, -84, 4.2).gate(-4, -52, 4.2).gate(0, -26, 3.9).aisle(0, -13.5, 2.7);
+      t.put('container', -4, -84).put('container', 4.4, -52, { color: 1 }).put('barrier', 0, -2);
       t.zone(0, -13.5);
     },
   },
@@ -117,7 +117,7 @@ export const LEVELS = [
     name: 'Yılan Yolu', theme: 'sonbahar', hint: 'Duvarlar bir sağda bir solda. Geniş dön, dorse arkandan içeri kayar.',
     cargo: beams, need: 8, par: 175,
     build(t) {
-      t.road(20).slalom([1, -1, 1, -1]).road(4, { w: 5.4 }).corner(1, 6.6).slalom([-1, 1, -1], {}).road(6, { w: 5.4 }).uturn(1).turn(60, 20).road(14, { w: 5 }).walls(9, 3.6).road(10, { w: 5.4 }).park('ters', 1);
+      t.road(20).slalom([1, -1, 1, -1]).road(4, { w: 5.4 }).corner(1, 6.6).makas(3, { first: -1 }).road(6, { w: 5.4 }).uturn(1, { exit: -1, apart: 15 }).turn(60, 20).road(14, { w: 5 }).walls(9, 3.6).road(10, { w: 5.4 }).park('ters', 1);
     },
   },
   {
@@ -140,6 +140,13 @@ export const LEVELS = [
     cargo: beams, need: 6, par: 250,
     build(t) {
       t.road(14).corner(1, 6.4).road(6).zigzag(-1, 40, { off: 11.5, w: 5 }).road(16, { dh: 2.5 }).corner(-1, 6.4).road(16, { w: 6.6 }).turn(80, 20, { wall: true }).road(10, { w: 5.4 }).park('geri', -1);
+    },
+  },
+  {
+    name: 'Yokuş Aşağı', theme: 'gun', y: 27, hint: 'Freni erken bırakma! Yol düzleşir düzleşmez sağa park var.',
+    cargo: row('crate', 3, -0.2, 1.15), need: 4, par: 70,
+    build(t) {
+      t.pitsOnly = true; t.road(16, { w: 4.6 }).road(140, { dh: -27 }).road(3, { w: 5 }).park('yan', 1);
     },
   },
 ];
