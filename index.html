@@ -6,11 +6,25 @@
 <title>Devirme! TIR ile yük taşıma ve park oyunu</title>
 <meta name="description" content="Yükü düşürmeden, TIR'ı devirmeden engelleri geç ve park et.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><g transform='rotate(-14 16 16)'><path fill='%232a9d9a' d='M2 9h17v12H2z'/><path fill='%23ffb928' d='M20 12h6l4 5v4H20z'/><circle cx='8' cy='23' r='3.5' fill='%232c2b3a'/><circle cx='24' cy='23' r='3.5' fill='%232c2b3a'/></g></svg>">
-<link rel="stylesheet" href="style.css">
+<script>
+// Dosyalar yarım ya da karışık gelirse sayfa bir kez kendini en yeni sürümle açar
+(() => {
+  const heal = async () => {
+    if (Date.now() - (+sessionStorage.getItem('devirme.onar') || 0) < 60000) return; sessionStorage.setItem('devirme.onar', Date.now());
+    try { for (const k of await caches.keys()) if (k.startsWith('devirme')) await caches.delete(k); for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* desteklemiyor */ }
+    location.replace(location.pathname + '?y=' + Date.now());
+  };
+  const ours = (kind, text) => /^(Type|Syntax|Reference)Error$/.test(kind || '') && /\/(src|lib)\//.test(text || '') && !/fetch/i.test(text);
+  addEventListener('error', e => { if (e.target?.tagName === 'SCRIPT' || e.target?.rel === 'stylesheet' || ours(e.error?.name, e.filename + e.message)) heal(); }, true);
+  addEventListener('unhandledrejection', e => { if (ours(e.reason?.name, e.reason?.stack)) heal(); });
+})();
+</script>
+<link rel="stylesheet" href="style.css?v=239fa84bfd">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#1f7f80">
-<script type="module" src="src/main.js"></script>
+<script type="importmap">{"imports":{"./lib/rapier.mjs":"./lib/rapier.mjs?v=239fa84bfd","./lib/three.min.js":"./lib/three.min.js?v=239fa84bfd","./src/audio.js":"./src/audio.js?v=239fa84bfd","./src/config.js":"./src/config.js?v=239fa84bfd","./src/isim.js":"./src/isim.js?v=239fa84bfd","./src/levels.js":"./src/levels.js?v=239fa84bfd","./src/main.js":"./src/main.js?v=239fa84bfd","./src/scores.js":"./src/scores.js?v=239fa84bfd","./src/sim.js":"./src/sim.js?v=239fa84bfd","./src/track.js":"./src/track.js?v=239fa84bfd","./src/view.js":"./src/view.js?v=239fa84bfd"}}</script>
+<script type="module" src="src/main.js?v=239fa84bfd"></script>
 </head>
 <body data-state="load">
 <canvas id="c"></canvas>

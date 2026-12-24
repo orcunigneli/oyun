@@ -1,9 +1,13 @@
-// İnternet varken hep son sürüm gelir, yokken en son açılan sürüm oynanır
-const KEEP = 'devirme';
-const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'lib/three.min.js', 'lib/rapier.mjs', ...['main', 'sim', 'track', 'levels', 'view', 'audio', 'scores', 'isim', 'config'].map(f => `src/${f}.js`)];
-addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(KEEP).then(c => c.addAll(FILES))); });
-addEventListener('activate', e => e.waitUntil(clients.claim()));
+// Telefona kurulum ve internetsiz oynama. Dosya adlarının sonundaki sürüm numarası (?v=) sayesinde
+// her sürüm yalnızca kendi dosyalarıyla çalışır. V ve FILES satırını surum.mjs yazar.
+const V = '239fa84bfd', FILES = ['style.css', 'lib/rapier.mjs', 'lib/three.min.js', 'src/audio.js', 'src/config.js', 'src/isim.js', 'src/levels.js', 'src/main.js', 'src/scores.js', 'src/sim.js', 'src/track.js', 'src/view.js'];
+const KEEP = 'devirme-' + V, SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(KEEP).then(c => c.addAll([...SHELL, ...FILES.map(f => `${f}?v=${V}`)].map(u => new Request(u, { cache: 'reload' }))))); });
+addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('devirme') && n !== KEEP).map(n => caches.delete(n)))).then(() => clients.claim())));
 addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok && r.status === 200) { const k = r.clone(); caches.open(KEEP).then(c => c.put(e.request, k)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  // Sayfa: hep en yenisi, internet yoksa kurulu olan. Sürümlü dosya: önce kurulu olan, yoksa internetten.
+  if (e.request.mode === 'navigate') e.respondWith(fetch(e.request.url, { cache: 'no-store' }).catch(() => caches.match('./')));
+  else if (u.searchParams.has('v')) e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+  else e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });

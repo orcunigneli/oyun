@@ -37,3 +37,7 @@ Telefonda ekrandaki düğmeler çıkar.
 Derleme adımı yok. Bilgisayarda denemek için klasörde `npx http-server` çalıştır.
 
 `node tests/bot.mjs` bütün bölümleri otomatik oynar ve bitirilebildiklerini kontrol eder.
+
+## Yayınlamadan önce
+
+`node surum.mjs` çalıştır: sürüm numarasını yeniler, tarayıcılarda eski ve yeni dosyaların karışmasını önler.
