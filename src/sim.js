@@ -12,7 +12,7 @@ const groups = (m, f) => ((m << 16) | f) >>> 0;
 // Her parça (çekici, dorse, römork) ayrı bir gövdedir; mafsalla birbirine bağlanır.
 export const CFG = {
   wheelR: 0.52, wheelW: 0.36, mountY: 0.35, travel: 0.55, grip: 1.0,
-  engine: 40000, power: 250000, reverse: 26000, brake: 62000, maxSpeed: 17, maxReverse: 4,
+  engine: 40000, power: 250000, reverse: 26000, brake: 150000, brakeGrip: 1.45, coast: 0.09, maxSpeed: 17, maxReverse: 4,
   steerMax: 0.68, steerFast: 0.16, steerRate: 1.7,
   hitSpeed: 1.5, hitRange: 5,    // bu hızdan sert çarpma hasar verir; aralık büyüdükçe TIR dayanıklı olur
   landSpeed: 5.5, landRange: 4.5, // yüksekten sert düşüş
@@ -105,8 +105,8 @@ export class Sim {
       if (o.kind === 'container') fixed(RAPIER.ColliderDesc.cuboid(1.2, 1.25, 3), o, 1.25);
       else if (o.kind === 'block') fixed(RAPIER.ColliderDesc.cuboid(0.6, 0.6, 0.6), o, 0.6);
       else if (o.kind === 'barrier') for (const i of [-1, 0, 1]) this.loose('plank', o, [1.3, 0.8, 0.5], [i * 1.33, 0.41, 0], 90, { alt: i & 1 });
-      else if (o.kind === 'wall') for (let r = 0; r < 4; r++) for (let i = 0; i < 4 - (r & 1); i++)
-        this.loose('brick', o, [0.98, 0.5, 0.45], [i - 1.5 + (r & 1) * 0.5, 0.26 + r * 0.505, 0], 45, { alt: (i + r) & 1 });
+      else if (o.kind === 'wall') for (let r = 0, n = o.n || 4; r < 4; r++) for (let i = 0; i < n - (r & 1); i++)
+        this.loose('brick', o, [0.98, 0.5, 0.45], [i - (n - 1) / 2 + (r & 1) * 0.5, 0.251 + r * 0.501, 0], 70, { alt: (i + r) & 1 });
       else if (o.kind === 'poster') {
         const it = this.loose('poster', o, [2.3, 2.5, 0.12], [0, 2.05, 0], 40, { look: this.posters.length, shift: this.level.name.length });
         w.createCollider(RAPIER.ColliderDesc.cuboid(1.1, 0.06, 0.6).setTranslation(0, -1.98, 0).setMass(120).setCollisionGroups(groups(PROP, ALL)), it.body);
@@ -218,7 +218,7 @@ export class Sim {
     if (input.brake || this.result) brake = 1;
     else if (t > 0) { if (v < -0.4) brake = 1; else if (v < c.maxSpeed) engine = t * weak * Math.min(c.engine, c.power / Math.max(av, 1)); }
     else if (t < 0) { if (v > 0.4) brake = -t; else if (v > -c.maxReverse) engine = t * c.reverse; }
-    else brake = av < 0.6 ? 1 : 0.06;
+    else brake = av < 1 ? 0.6 : c.coast; // gaz bırakılınca motor freni
     this.braking = brake > 0.2; this.reversing = v < -0.3 && t <= 0; this.engineLoad = Math.abs(engine) / c.engine;
     const driven = this.wheels.filter(w => w.driven && !w.lost && w.contact).length || 1;
     const inContact = this.wheels.filter(w => w.contact).length || 1;
@@ -266,7 +266,7 @@ export class Sim {
         const want = -(vf + dot(gdt, f)) * this.effMass(un, q, com, p, f) * share, cap = c.brake * brake * DT / inContact;
         jf = clamp(want, -cap, cap);
       } else if (w.driven) jf = engine * DT / driven;
-      const cap = c.grip * jn, mag = Math.hypot(js, jf);
+      const cap = c.grip * (brake > 0.2 ? c.brakeGrip : 1) * jn, mag = Math.hypot(js, jf);
       if (mag > cap) { const k = cap / mag; js *= k; jf *= k; w.slip = 1 - k; if (av > 2 && jn > 20) this.skid = Math.max(this.skid, w.slip); }
       push(add(mul(s, js), mul(f, jf)));
       w.w0 = vf / c.wheelR; w.spin += w.w0 * DT;
@@ -283,7 +283,24 @@ export class Sim {
       if (i === 1) this.hitch = yaw;
       if (Math.abs(yaw) > lim) apply(A.up, clamp(-(yaw - Math.sign(yaw) * lim) * 400000 - dot(wr, A.up) * 25000, -160000, 160000));
     }
+    this.sway();
     this.up = T.up; this.fwd = T.fwd;
+  }
+  // Gövde bir yana yatıp yaylar sıkışınca körükler hava atar: "tıs"
+  sway() {
+    this.hissT = (this.hissT || 0) - DT;
+    for (const un of this.units) {
+      let l = 0, r = 0, n = 0;
+      for (const w of this.wheels) if (w.unit === un && !w.lost) { if (w.x > 0) l += w.len; else r += w.len; n++; }
+      const lean = n ? (l - r) / (n / 2) : 0; // metre
+      un.lean = (un.lean ?? lean) + (lean - (un.lean ?? lean)) * 0.08;
+      un.ref = un.ref ?? un.lean;
+      const d = un.lean - un.ref;
+      if (Math.abs(d) > 0.024) {
+        un.ref = un.lean;
+        if (this.hissT <= 0 && Math.abs(this.speed) > 0.5) { this.hissT = 0.42; this.events.push({ type: 'hiss', v: Math.min(1, 0.25 + Math.abs(d) * 12), side: Math.sign(d) }); }
+      }
+    }
   }
   // Tekerleğe hasar ver; canı bitince kopar
   hurt(w, amount) {
@@ -349,7 +366,8 @@ export class Sim {
     const before = this.units.map(u => u.b.linvel()), cb = this.cargo.map(c => c.body.linvel());
     this.world.step();
     this.units.forEach((u, i) => { const dv = len(sub(u.b.linvel(), add(before[i], V(0, -G * DT, 0)))); if (dv > 0.12) this.crash(u, dv, dot(before[i], u.fwd)); });
-    for (const it of this.loosen) { const v = it.body.linvel(), d = Math.abs(len(v) - it.v); it.v = len(v); if (d > 0.8) this.events.push({ type: 'knock', v: d, kind: it.kind }); }
+    for (const it of this.loosen) { const v = it.body.linvel(), d = Math.abs(len(v) - it.v); it.v = len(v); if (d > 0.8) this.events.push({ type: 'knock', v: d, kind: it.kind });
+      if (it.kind === 'brick' && !it.down && len(sub(it.p1, it.home)) > 0.35) { it.down = true; if (!this.result) this.damage = Math.min(1, this.damage + 0.025); } } // devrilen her tuğla biraz hasar
     this.cargo.forEach((c, i) => { const dv = len(sub(c.body.linvel(), cb[i])); if (dv > 0.9) this.events.push({ type: 'knock', v: dv, kind: c.kind }); });
     for (const it of this.items) { it.p1 = { ...it.body.translation() }; it.q1 = { ...it.body.rotation() }; }
     this.judge();
@@ -379,7 +397,7 @@ export class Sim {
     const still = Math.abs(this.speed) < 0.15 && wheels.every(w => w.contact);
     this.hold = this.inZone && !this.wrongWay && still && on >= this.level.need ? this.hold + DT : 0;
     if (this.hold > 1.5) {
-      const lost = this.wheels.some(w => w.lost), full = on === this.cargo.length;
+      const lost = this.wheels.some(w => w.lost) || this.damage > 0.3, full = on === this.cargo.length;
       return this.finish({ win: true, stars: 1 + (full && !lost ? 1 : 0) + (this.time <= this.level.par ? 1 : 0), full, lost, fast: this.time <= this.level.par });
     }
     if (pos.y < WATER + 0.5) { this.events.push({ type: 'splash', p: pos }); return this.finish({ win: false, why: 'TIR suya düştü' }); }

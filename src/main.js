@@ -4,7 +4,7 @@ import { View } from './view.js';
 import { Audio } from './audio.js';
 
 const $ = s => document.querySelector(s);
-const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit3')) || {}; } catch { return {}; } })();
+const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit4')) || {}; } catch { return {}; } })();
 const audio = new Audio();
 let view, sim, cur = 0, state = 'menu', acc = 0, last = 0, doneAt = 0;
 const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
@@ -14,6 +14,7 @@ const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>
 function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc = 0; view.load(sim); }
 function show(s) {
   state = s; document.body.dataset.state = s;
+  audio.music(s === 'menu');
   if (s === 'menu') {
     $('#levels').innerHTML = LEVELS.map((l, i) => `<button data-l="${i}"><b>${i + 1}</b><span>${l.name}${l.rig === 'cift' ? ' <u>2 römork</u>' : ''}</span><em>${starRow(saves[i]?.stars || 0)}</em><small>${saves[i] ? 'En iyi ' + fmt(saves[i].time) : 'Oynanmadı'}</small></button>`).join('');
     const total = LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0); $('#total').textContent = `${total} / ${LEVELS.length * 3} yıldız`;
@@ -25,9 +26,9 @@ function result() {
   $('#end').className = r.win ? 'win' : 'fail';
   $('#endT').textContent = r.win ? (r.stars === 3 ? 'Kusursuz park!' : 'Teslim edildi!') : r.why;
   $('#endS').innerHTML = r.win ? starRow(r.stars) : '';
-  $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full && !r.lost ? 'ok' : ''}">${r.lost ? 'Tekerlek koptu' : `Yük ${r.cargo} / ${r.total}`}</li><li class="${r.damage < 0.01 ? 'ok' : ''}">Hasar %${Math.round(r.damage * 100)}</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Poster') ? 'Posterli tabelalara dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
+  $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full ? 'ok' : ''}">Yük ${r.cargo} / ${r.total}</li><li class="${r.lost ? '' : 'ok'}">Hasar %${Math.round(r.damage * 100)} (en çok %30)</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Poster') ? 'Posterli tabelalara dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
   $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
-  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit3', JSON.stringify(saves)); }
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit4', JSON.stringify(saves)); }
 }
 function input() {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
@@ -74,6 +75,7 @@ function frame(t) {
 }
 const camera = () => { view.mode = (view.mode + 1) % 3; view.orbit.yaw = view.orbit.pitch = 0; view.snap = true; };
 const sound = () => { audio.start(); $('#snd').textContent = audio.toggle() ? 'Ses açık' : 'Ses kapalı'; };
+const music = () => { audio.start(); $('#mus').textContent = audio.toggleMusic() ? 'Müzik açık' : 'Müzik kapalı'; };
 const pause = () => { if (state === 'play') show('pause'); else if (state === 'pause') show('play'); };
 
 addEventListener('keydown', e => {
@@ -89,6 +91,10 @@ $('#again').onclick = $('#restart').onclick = $('#pAgain').onclick = () => play(
 $('#next').onclick = () => play(cur + 1);
 $('#resume').onclick = pause; $('#pauseB').onclick = pause; $('#camB').onclick = e => { camera(); e.currentTarget.blur(); };
 $('#toMenu').onclick = $('#pMenu').onclick = () => { load(cur); show('menu'); };
+$('#mus').onclick = music; $('#mus').textContent = audio.musOn ? 'Müzik açık' : 'Müzik kapalı';
+// Tarayıcılar sese ancak ilk dokunuştan sonra izin verir
+for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { audio.start(); audio.music(state === 'menu'); }, { once: true });
+document.addEventListener('visibilitychange', () => audio.music(state === 'menu' && !document.hidden));
 $('#snd').onclick = sound; $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı';
 for (const b of document.querySelectorAll('[data-t]')) {
   const k = b.dataset.t, set = v => e => { e.preventDefault(); touch[k] = v; b.classList.toggle('down', !!v); };

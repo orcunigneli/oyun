@@ -7,9 +7,9 @@ const beams = [...row('beam', 2, -1.3, 3.4, 0, 1, 0.75), ...row('beam', 2, -1.3,
 export const LEVELS = [
   {
     name: 'İlk Teslimat', hint: 'Bütün tekerlekleri yeşil alana sok ve dur. Posterlere sakın dokunma!',
-    cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 42,
+    cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 58,
     build(t) {
-      t.road(30).turn(70, 22).road(8, { w: 5.5 }).road(10).turn(-85, 22).road(8, { w: 7 }).turn(50, 22).road(14).lot(46, 18);
+      t.road(16).slalom([1, -1]).turn(70, 22).road(8, { w: 5.5 }).road(10).turn(-85, 22).road(8, { w: 7 }).turn(50, 22).road(14).lot(46, 18);
       t.gate(0, -34, 5.4).aisle(0, -14, 3.4, [-4.5, 4.5]);
       t.put('container', -6.8, -14).put('container', 6.8, -14).put('barrier', 0, -2);
       t.zone(0, -14);
@@ -17,12 +17,12 @@ export const LEVELS = [
   },
   {
     name: 'Kasisli Yol', hint: 'Kasislerde yavaşla. Parka iki poster kapısından geçerek giriliyor.',
-    cargo: beams, need: 6, par: 66,
+    cargo: beams, need: 6, par: 90,
     build(t) {
       t.road(26); t.put('bump', 0, -8).put('bump', 0, -3);
       t.road(14, { dh: 2.4 }).turn(-80, 20).road(10, { w: 5 }).turn(70, 20).road(24, { w: 7 });
       t.put('bump', 0, -18).put('bump', 0, -12).put('bump', 0, -6);
-      t.road(14, { dh: -2.4, w: 5 }).snake([-60, 70], 20, 8).road(8, { w: 7 }).lot(64, 22, { path: false });
+      t.road(14, { dh: -2.4, w: 5 }).turn(-60, 20).slalom([-1, 1]).turn(70, 20).road(16, { w: 7 }).lot(64, 22, { path: false });
       t.way(0, -63).way(0, -54).way(1.2, -47).way(4.3, -38).way(5.5, -31).way(5.5, -25).way(5.5, -4);
       t.gate(0, -56, 4.8).gate(5.5, -25, 4.2).aisle(5.5, -13.5, 3.1);
       t.put('container', 0, -14).put('wall', -4, -40).put('barrier', 5.5, -2);
@@ -43,10 +43,10 @@ export const LEVELS = [
   },
   {
     name: 'İki Tahta', hint: 'Tahtalara düz gir. C tuşu yukarıdan gösterir.',
-    cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 88,
+    cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 118,
     build(t) {
       t.road(20).road(18, { dh: 3, w: 4.4 }).road(8, { w: 7 }).turn(80, 20).road(22, { w: 5 });
-      t.rails(20).road(18, { w: 7 }).turn(-90, 20).road(8, { w: 4.6 }).turn(50, 20).road(24, { w: 6 });
+      t.rails(20).road(18, { w: 7 }).turn(-90, 20).slalom([1, -1, 1]).road(8, { w: 5 }).turn(50, 20).road(24, { w: 6 });
       t.rails(26, { dh: 1.5 }).road(18, { w: 7 }).turn(-60, 21).road(16).lot(46, 16);
       t.gate(0, -34, 4.4).aisle(0, -14, 2.9).put('container', -5, -14, { color: 1 }).put('container', 5, -14).put('wall', 0, -3);
       t.zone(0, -14);
@@ -54,9 +54,9 @@ export const LEVELS = [
   },
   {
     name: 'Tahterevalli', hint: 'Ortayı yavaş geç, öbür uç aniden iner.',
-    cargo: [...row('ball', 3, -0.3, 1.2), ['ball', 0, -4.2]], need: 4, par: 100,
+    cargo: [...row('ball', 3, -0.3, 1.2), ['ball', 0, -4.2]], need: 4, par: 125,
     build(t) {
-      t.road(24).turn(-50, 21).road(20).seesaw(21, 1.3).road(20).turn(80, 20).road(10, { w: 5 }).turn(60, 20).road(20, { w: 7 }).seesaw(21, 1.6).road(20).snake([-60, 50], 20, 8).lot(62, 22, { path: false });
+      t.road(24).turn(-50, 21).slalom([-1, 1]).road(12, { w: 7 }).seesaw(21, 1.3).road(20).turn(80, 20).road(10, { w: 5 }).turn(60, 20).road(20, { w: 7 }).seesaw(21, 1.6).road(20).snake([-60, 50], 20, 8).lot(62, 22, { path: false });
       t.way(0, -61).way(0, -54).way(-1.2, -47).way(-4.5, -39).way(-6, -32).way(-6, -26).way(-6, -4);
       t.gate(0, -55, 4.6).gate(-6, -25, 4.0).aisle(-6, -13.5, 2.9);
       t.put('barrier', -6, -2).put('container', 0, -14, { color: 1 }).put('container', 5, -11).put('wall', 4, -38);
@@ -65,9 +65,9 @@ export const LEVELS = [
   },
   {
     name: 'Çift Römork', rig: 'cift', hint: 'Arkada ikinci bir römork var. Virajlara geniş gir.',
-    cargo: [...row('crate', 3, -0.2, 1.15), ...row('barrel', 2, -3.2, 1.1, 0, 2)], need: 7, par: 78,
+    cargo: [...row('crate', 3, -0.2, 1.15), ...row('barrel', 2, -3.2, 1.1, 0, 2)], need: 7, par: 100,
     build(t) {
-      t.road(26).turn(70, 26).road(10, { w: 5.5 }).turn(-110, 26).road(14, { w: 7 }).road(18, { dh: 2 }).turn(60, 26).road(10, { w: 5.5 }).road(18, { dh: -2 }).turn(-60, 26).road(20, { w: 7 }).lot(62, 18);
+      t.road(26).turn(70, 26).slalom([1, -1], { gap: 40, w: 12, off: 2.9 }).road(10, { w: 6 }).turn(-110, 26).road(14, { w: 7 }).road(18, { dh: 2 }).turn(60, 26).road(10, { w: 5.5 }).road(18, { dh: -2 }).turn(-60, 26).road(20, { w: 7 }).lot(62, 18);
       t.gate(0, -48, 5).aisle(0, -20, 3.1, [-8, 0, 8]).put('container', -5.8, -20).put('container', 5.8, -20, { color: 1 }).put('barrier', 0, -3);
       t.zone(0, -20, 0, { l: 22 });
     },
@@ -84,33 +84,33 @@ export const LEVELS = [
   },
   {
     name: 'Engelli Parkur', hint: 'Beton bloklara hızlı çarparsan tekerlek kopar, postere değersen biter.',
-    cargo: beams, need: 6, par: 84,
+    cargo: beams, need: 6, par: 112,
     build(t) {
       t.road(24, { w: 11 }).lot(96, 13, { path: false });
       t.way(0, -95).way(2.6, -84).way(3.2, -78).way(3.2, -70).way(-0.5, -58).way(-3.2, -50).way(-3.2, -42).way(0.5, -30).way(3.2, -22).way(3.2, -14).way(1.5, -5).way(0, 2);
       t.put('block', -1.2, -76).put('block', -2.5, -76).put('block', -3.8, -76).put('wall', -4.4, -72);
       t.put('block', 1.2, -47).put('poster', 3.4, -47, { rot: 180 }).put('poster', -3.2, -60, { rot: 180 });
       t.put('block', -1.2, -18).put('poster', -3.4, -18, { rot: 180 }).put('container', -4.8, -11);
-      t.road(24, { w: 6 }).snake([80, -60], 21, 8).road(10, { w: 7 }).lot(48, 18);
+      t.road(24, { w: 6 }).turn(80, 21).slalom([-1, 1, -1]).turn(-60, 21).road(10, { w: 7 }).lot(48, 18);
       t.gate(0, -36, 4.4).aisle(0, -14, 2.9).put('container', -5, -14).put('container', 5, -14).put('wall', 0, -3);
       t.zone(0, -14);
     },
   },
   {
     name: 'Uçuş', hint: 'Boşluğu geçmek için gaza bas, sonra hemen toparlan.',
-    cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 58,
+    cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 78,
     build(t) {
       t.road(50).road(14, { dh: 1.1, shape: 'kick' }).gap(5, -0.9).road(22, { w: 9, dh: -1.4 }).road(24, { w: 6 });
-      t.turn(90, 21).road(8, { w: 5 }).turn(-70, 21).road(42, { w: 7 }).road(12, { dh: 0.7, shape: 'kick' }).gap(4, -0.7).road(20, { w: 9, dh: -1 }).road(28, { w: 7 }).lot(46, 16);
+      t.turn(90, 21).slalom([1, -1]).turn(-70, 21).road(42, { w: 7 }).road(12, { dh: 0.7, shape: 'kick' }).gap(4, -0.7).road(20, { w: 9, dh: -1 }).road(28, { w: 7 }).lot(46, 16);
       t.gate(0, -34, 4.6).aisle(0, -14, 2.9).put('container', -5.5, -14).put('container', 5.5, -14, { color: 1 }).put('barrier', 0, -2);
       t.zone(0, -14);
     },
   },
   {
     name: 'Asansör', hint: 'Bütün tekerlekler platformdayken tamamen dur ve bekle.',
-    cargo: [...row('crate', 2, -0.2, 1.15), ...row('barrel', 2, -2.6, 1.1)], need: 6, par: 108,
+    cargo: [...row('crate', 2, -0.2, 1.15), ...row('barrel', 2, -2.6, 1.1)], need: 6, par: 135,
     build(t) {
-      t.road(20).turn(-40, 21).road(26).lift(19, 5).road(18).turn(80, 20).road(24, { w: 5 }).rails(22).road(20, { w: 7 }).turn(70, 20).road(8, { w: 5 }).turn(-50, 20).road(16, { w: 7 }).lot(76, 16, { path: false });
+      t.road(20).turn(-40, 21).road(26).lift(19, 5).road(18).turn(80, 20).road(24, { w: 5 }).rails(22).road(20, { w: 7 }).turn(70, 20).slalom([-1, 1, -1]).turn(-50, 20).road(16, { w: 7 }).lot(76, 16, { path: false });
       t.way(0, -75).way(0, -68).way(-1.5, -60).way(-2.8, -50).way(-1, -42).way(2.6, -34).way(4.4, -28).way(4.6, -23).way(4.6, -4);
       t.put('container', 4.2, -48).gate(4.6, -24, 4.2).aisle(4.6, -13.5, 2.9).put('wall', 4.6, -2.5);
       t.zone(4.6, -13.5);
@@ -134,6 +134,15 @@ export const LEVELS = [
       t.gate(0, -118, 4.4).gate(4, -84, 4.4).gate(-4, -48, 4.4).gate(0, -26, 4.0).aisle(0, -13.5, 2.75);
       t.put('container', -4, -84).put('container', 4.4, -48, { color: 1 }).put('block', -7, -66).put('block', 7, -66).put('barrier', 0, -2);
       t.zone(0, -13.5);
+    },
+  },
+  {
+    name: 'Yılan Yolu', hint: 'Duvarlar bir sağda bir solda. Geniş dön, dorse arkandan içeri kayar.',
+    cargo: beams, need: 8, par: 110,
+    build(t) {
+      t.road(20).slalom([1, -1, 1, -1]).turn(90, 21).slalom([-1, 1, -1], { gap: 26, w: 10.5 }).turn(-60, 21).road(14, { w: 5 }).road(10, { w: 7 }).lot(48, 16);
+      t.gate(0, -36, 4.4).aisle(0, -14, 2.8).put('container', -5, -14).put('container', 5, -14, { color: 1 }).put('wall', 0, -3);
+      t.zone(0, -14);
     },
   },
 ];

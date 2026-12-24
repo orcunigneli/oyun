@@ -41,7 +41,7 @@ export function engineLoop(sr, spec, N = 131072) {
 
 const TOPS = [3.2, 5.6, 8.6, 12.2, 19]; // vites başına son hız (m/sn)
 export class Audio {
-  constructor(ctx) { this.on = globalThis.localStorage?.getItem('devirme.ses') !== '0'; if (ctx) this.build(ctx); }
+  constructor(ctx) { this.on = globalThis.localStorage?.getItem('devirme.ses') !== '0'; this.musOn = globalThis.localStorage?.getItem('devirme.muzik') !== '0'; if (ctx) this.build(ctx); }
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.build(new AC());
@@ -68,13 +68,16 @@ export class Audio {
     const set = (p, x, k = 0.06) => p.setTargetAtTime(x, t, k);
     if (this.gear < 4 && v > TOPS[this.gear] * 0.93) { this.gear++; this.shift = 0.32; } else if (this.gear > 0 && v < TOPS[this.gear - 1] * 0.6) { this.gear--; this.shift = 0.2; }
     this.shift = Math.max(0, this.shift - dt);
-    const on = active && this.shift === 0 ? Math.min(1, s.engineLoad * 1.4) : 0; this.ld += (on - this.ld) * Math.min(1, dt * 9);
+    const on = active && this.shift === 0 ? Math.min(1, s.engineLoad ** 0.7 * 1.1) : 0; this.ld += (on - this.ld) * Math.min(1, dt * (on > this.ld ? 7 : 11));
+    this.still = v < 0.3 && !on ? (this.still || 0) + dt : 0; // beklerken rölanti iyice kısılır
     // Tur frekansı: boşta 16, tam devirde 28. Traktör gibi tek tek vurmaz, uğultu incelip kalınlaşır
     const inGear = Math.min(1, v / TOPS[this.gear]), want = 15.5 + 12 * inGear + this.ld * 4 * (1 - inGear) + Math.sin(t * 2.3) * 0.12 + Math.sin(t * 5.1) * 0.08;
     this.rev += (want - this.rev) * Math.min(1, dt * (this.shift ? 5 : 3.2));
     const mix = Math.min(1, Math.max(0, this.ld));
     set(this.idle.playbackRate, this.rev / IDLE.hz); set(this.load.playbackRate, this.rev / LOAD.hz);
-    set(this.gi.gain, active ? 0.42 * Math.sqrt(1 - mix * 0.95) : 0); set(this.gl.gain, active ? 0.92 * Math.sqrt(mix) : 0);
+    // Rölanti kısık bir fondur, gaza basınca tamamen kaybolur; motorun sesini gaz belirler
+    const idle = 0.15 * Math.max(0, 1 - mix * 1.6) * (this.still > 1.5 ? 0.55 : 1);
+    set(this.gi.gain, active ? idle : 0, 0.09); set(this.gl.gain, active ? 0.6 * mix ** 0.8 : 0);
     set(this.roll.gain, active ? Math.min(0.2, v * 0.012) : 0); set(this.skid.gain, active && s.skid > 0.12 ? Math.min(0.5, s.skid * 0.7) : 0, 0.04);
     set(this.horn.gain, horn && active ? 0.6 : 0, 0.02);
     if (active) { const b = s.braking && v > 0.4; if (this.wasBrake && !b && t - (this.last.air || -9) > 1.2) { this.last.air = t; this.burst('highpass', 3800, 0.5, 0.17, 0.4); this.burst('bandpass', 7000, 1, 0.12, 0.25); } this.wasBrake = b; }
@@ -96,7 +99,7 @@ export class Audio {
   }
   event(e) {
     if (!this.ctx) return; const t = this.ctx.currentTime, gap = e.type === 'crash' ? 0.16 : 0.07; if (t - (this.last[e.type] ?? -9) < gap) return; this.last[e.type] = t;
-    const v = Math.min(1, (e.v || 1) / 7), r = 0.88 + Math.random() * 0.24;
+    const v = Math.min(1, (e.v || 1) / 7), v7 = Math.min(1, e.v || 0), r = 0.88 + Math.random() * 0.24;
     if (e.type === 'crash') { if (e.v > 1) this.crash(0.2 + v * 0.55); else this.burst('bandpass', 800 * r, 1, 0.15 + e.v * 0.3, 0.12); }
     else if (e.type === 'knock') {
       const k = Math.min(0.6, 0.08 + (e.v || 1) / 9);
@@ -107,9 +110,42 @@ export class Audio {
     }
     else if (e.type === 'land') { this.tone(78 * r, 0.3, v, 'sine', 0, 36); this.burst('lowpass', 420, 0.7, v * 0.9, 0.18); this.burst('bandpass', 2300, 2, v * 0.18, 0.14, 0.03); }
     else if (e.type === 'wheel') { this.crash(0.8); this.burst('highpass', 2500, 0.5, 0.5, 0.7); }
+    else if (e.type === 'hiss') { // körük tıslaması: tiz hava + kısa gıcırtı
+      const h = 0.16 + 0.3 * v7; this.burst('highpass', 5200, 0.6, h, 0.26); this.burst('bandpass', 3300, 1.2, h * 0.5, 0.18); this.tone(690 * r, 0.12, h * 0.1, 'triangle', 0, 650 * r);
+    }
     else if (e.type === 'lost') this.tone(392, 0.3, 0.08, 'triangle', 0.05, 262);
     else if (e.type === 'splash') { this.burst('lowpass', 700, 0.6, 1, 0.9); this.burst('bandpass', 2400, 0.6, 0.45, 1.3, 0.08); this.tone(120, 0.5, 0.5, 'sine', 0, 40); }
     else if (e.type === 'win') [[293.7, 0], [370, 0.09], [440, 0.18], [587.3, 0.3], [880, 0.3]].forEach(([f, a]) => { this.tone(f, 1.3, 0.14, 'sine', a); this.tone(f * 2.01, 0.6, 0.04, 'sine', a); });
     else if (e.type === 'fail') { this.tone(196, 0.6, 0.18, 'triangle', 0.15, 185); this.tone(147, 1, 0.2, 'triangle', 0.5, 110); }
+  }
+  toggleMusic() { this.musOn = !this.musOn; localStorage.setItem('devirme.muzik', this.musOn ? '1' : '0'); this.music(true); return this.musOn; }
+  // Menü müziği: ağır tempolu, yumuşak elektro piyano ve bas
+  music(on) {
+    this.wantMusic = on; if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
+    if (!this.mus) {
+      this.mus = c.createGain(); this.mus.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = 0.3;
+      const d = c.createDelay(1), fb = c.createGain(), wet = c.createGain(); d.delayTime.value = 0.42; fb.gain.value = 0.32; wet.gain.value = 0.3;
+      this.mus.connect(lp).connect(this.master); lp.connect(d).connect(fb).connect(d); d.connect(wet).connect(this.master);
+    }
+    const play = on && this.musOn; this.mus.gain.cancelScheduledValues(t); this.mus.gain.setTargetAtTime(play ? 1.3 : 0, t, play ? 0.8 : 0.25);
+    if (play && !this.musTimer) { this.beat = 0; this.nextBeat = t + 0.15; this.musTimer = setInterval(() => this.compose(), 200); this.compose(); }
+    if (!play && this.musTimer) { clearInterval(this.musTimer); this.musTimer = null; }
+  }
+  key(m, at, d, v) {
+    const c = this.ctx, f = 440 * 2 ** ((m - 69) / 12), g = c.createGain(); g.connect(this.mus);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.03); g.gain.setTargetAtTime(0, at + 0.05, d / 3);
+    for (const [k, a] of [[1, 1], [2.003, 0.18], [3, 0.05]]) { const o = c.createOscillator(), q = c.createGain(); o.frequency.value = f * k; q.gain.value = a; o.connect(q).connect(g); o.start(at); o.stop(at + d * 1.8); }
+  }
+  compose() {
+    const CH = [[41, 57, 60, 64, 67], [40, 55, 59, 62, 67], [38, 53, 57, 60, 64], [36, 55, 59, 60, 64]], // Fa, Mi m, Re m, Do
+      TUNE = [72, 0, 0, 76, 0, 0, 74, 0, 71, 0, 0, 0, 67, 0, 0, 0, 69, 0, 0, 72, 0, 0, 76, 0, 74, 0, 72, 0, 67, 0, 0, 0], E = 60 / 72 / 2;
+    if (this.nextBeat < this.ctx.currentTime) this.nextBeat = this.ctx.currentTime + 0.05;
+    while (this.nextBeat < this.ctx.currentTime + 0.6) {
+      const b = this.beat % 64, ch = CH[(b >> 3) % 4], t = this.nextBeat, i = b % 8;
+      if (i === 0) { this.key(ch[0], t, 3.2, 0.2); ch.slice(1).forEach((m, k) => this.key(m, t + k * 0.035, 3, 0.055)); }
+      if (i === 5) { this.key(ch[0] + 12, t, 0.8, 0.08); ch.slice(2).forEach(m => this.key(m, t, 1.2, 0.03)); }
+      const n = b >= 32 ? TUNE[b - 32] : i === 3 ? ch[3] + 12 : i === 6 ? ch[4] + 12 : 0; if (n) this.key(n, t + (b & 1 ? 0.03 : 0), 1.7, 0.075);
+      this.beat++; this.nextBeat += E;
+    }
   }
 }

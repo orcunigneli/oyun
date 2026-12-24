@@ -110,6 +110,15 @@ export class Track {
   }
   // Art arda sağ-sol viraj; ara: aradaki düzlük
   snake(degs, r = 21, gap = 6) { for (const d of degs) this.turn(d, r).road(gap); return this; }
+  // Yılan gibi yol: duvarlar bir sağda (1) bir solda (-1), kalan boşluktan geçilir
+  slalom(sides, { gap = 28, w = 11, n = 5, off = 2.7 } = {}) {
+    this.road(14, { w }); const L = 12 + gap * (sides.length - 1) + 22, x0 = this.path.length;
+    this.road(L); this.path.length = x0;
+    const at = i => -L + 12 + i * gap, pts = [[-L, 0], ...sides.map((s, i) => [at(i), -s * off]), [0, 0]];
+    sides.forEach((s, i) => this.put('wall', s * (w / 2 - n / 2 - 0.1), at(i), { n }));
+    for (let z = -L + 2; z <= 0; z += 2) { let k = 0; while (k < pts.length - 2 && z > pts[k + 1][0]) k++; const [a, xa] = pts[k], [b, xb] = pts[k + 1]; this.way(lerp(xa, xb, smooth(Math.min(1, Math.max(0, (z + 5 - a) / (b - a))))), z); }
+    return this;
+  }
   // İki poster arasından geçiş; open: aradaki boşluk (TIR 2.5 m geniş)
   gate(x, z, open = 4.4, rot = 180) { return this.put('poster', x - open / 2 - 1.15, z, { rot }).put('poster', x + open / 2 + 1.15, z, { rot }); }
   // Park yerinin iki yanına boydan boya poster dizer; half: ortadan postere uzaklık

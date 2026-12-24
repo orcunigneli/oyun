@@ -21,6 +21,23 @@ const box = (w, h, d, color, x, y, z, r = 0.05, o) =>
   mesh(r ? new THREE.RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)) : new THREE.BoxGeometry(w, h, d), mat(color, o), x, y, z);
 const cyl = (r, h, color, x, y, z, seg = 24, r2 = r) => mesh(new THREE.CylinderGeometry(r2, r, h, seg), mat(color), x, y, z);
 
+// Aynı renkteki sabit parçaları tek parçada birleştirir (ekran kartının işini azaltır)
+function bake(g) {
+  const by = new Map();
+  for (const o of [...g.children]) {
+    if (!o.isMesh || o.material.map || o.geometry.attributes.color) continue;
+    o.updateMatrix(); const k = o.material.uuid + o.castShadow; if (!by.has(k)) by.set(k, []); by.get(k).push(o);
+  }
+  for (const list of by.values()) {
+    if (list.length < 2) continue;
+    const parts = list.map(o => { const q = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()); return q.applyMatrix4(o.matrix); });
+    const n = parts.reduce((a, q) => a + q.attributes.position.count, 0), geo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal']) { const a = new Float32Array(n * 3); let i = 0; for (const q of parts) { a.set(q.attributes[name].array, i); i += q.attributes[name].array.length; } geo.setAttribute(name, new THREE.BufferAttribute(a, 3)); }
+    const m = mesh(geo, list[0].material, 0, 0, 0, list[0].castShadow); list.forEach(o => g.remove(o)); g.add(m);
+  }
+  for (const c of g.children) if (c.isGroup) bake(c);
+  return g;
+}
 function wheelModel() {
   const g = new THREE.Group(), { wheelR: r, wheelW: w } = CFG;
   const add = (o) => { o.rotation.z = Math.PI / 2; g.add(o); return o; };
@@ -31,11 +48,11 @@ function wheelModel() {
 // Açık kasa: dorse ve römork aynı parçaları kullanır
 function bedModel(g, b, color, front) {
   const L = b.z1 - b.z0, zc = (b.z0 + b.z1) / 2, n = Math.round(L / 1.45);
-  g.add(box(b.half * 2, 0.16, L, C.dark, 0, b.floor - 0.1, zc, 0.02));
-  for (let i = 0; i < 6; i++) g.add(box(0.37, 0.03, L - 0.14, i % 2 ? C.wood : C.wood2, -0.98 + i * 0.392, b.floor - 0.015, zc, 0));
+  g.add(box(b.half * 2 - 0.24, 0.14, L - 0.24, C.dark, 0, b.floor - 0.11, zc, 0));
+  for (let i = 0; i < 6; i++) g.add(box(0.37, 0.03, L - 0.17, i % 2 ? C.wood : C.wood2, -0.98 + i * 0.392, b.floor - 0.015, zc, 0));
   for (const s of [-1, 1]) {
     g.add(box(0.1, b.rail + 0.2, L, color, s * (b.half - 0.05), b.floor + b.rail / 2 - 0.1, zc, 0.03));
-    g.add(box(0.13, 0.07, L, C.white, s * (b.half - 0.05), b.floor + b.rail, zc, 0.02));
+    g.add(box(0.13, 0.07, L + 0.03, C.white, s * (b.half - 0.05), b.floor + b.rail, zc, 0.02));
     for (let i = 0; i <= n; i++) g.add(box(0.14, b.rail + 0.2, 0.1, C.dark, s * (b.half - 0.04), b.floor + b.rail / 2 - 0.12, b.z0 + 0.12 + i * (L - 0.24) / n, 0.02));
     for (let i = 0; i < n; i += 2) g.add(box(0.03, 0.09, 0.16, 0xff9a2f, s * (b.half + 0.02), b.floor - 0.1, b.z0 + 1 + i * (L - 1.5) / n, 0, { emissive: 0xff7a00, emissiveIntensity: 0.4 }));
   }
@@ -52,7 +69,7 @@ function unitModel(name, lights) {
   const g = new THREE.Group(), u = UNITS[name];
   if (name === 'trailer') {
     for (const s of [-1, 1]) {
-      g.add(box(0.14, 0.34, 8.4, C.dark, s * 0.45, 0.52, -3.6, 0.02));
+      g.add(box(0.14, 0.32, 5.6, C.dark, s * 0.45, 0.49, -4.95, 0.02), box(0.16, 0.1, 2.7, C.dark, s * 0.45, 0.61, -0.85, 0.02));
       g.add(box(0.12, 0.75, 0.12, C.metal, s * 0.75, 0.2, -2.35, 0.02), box(0.34, 0.06, 0.34, C.metal, s * 0.75, -0.18, -2.35, 0.02));
       g.add(box(0.06, 0.34, 1.7, C.white, s * 1.12, 0.32, -3.5, 0.03), box(0.42, 0.05, 3.4, C.dark, s * 1.02, 0.63, -6.1, 0.02));
     }
@@ -81,11 +98,11 @@ function unitModel(name, lights) {
     g.add(cyl(0.32, 1.0, C.metal, s * 0.92, 0.05, 0.25, 20).rotateX(Math.PI / 2), box(0.42, 0.06, 1.3, C.dark, s * 1.02, 0.5, -1.3, 0.03));
     cab.add(cyl(0.08, 2.5, C.metal, s * 1.05, 1.7, 0.72, 14), cyl(0.11, 0.9, C.dark, s * 1.05, 1.3, 0.72, 14));
   }
-  cab.add(box(1.5, 0.62, 0.08, C.dark, 0, 0.98, 3.18, 0.03));
+  cab.add(box(1.5, 0.62, 0.09, C.dark, 0, 0.98, 3.19, 0.03));
   for (let i = 0; i < 5; i++) cab.add(box(1.42, 0.045, 0.06, C.metal, 0, 0.76 + i * 0.11, 3.23, 0));
   for (const x of [-0.8, -0.4, 0, 0.4, 0.8]) cab.add(box(0.18, 0.09, 0.1, 0xff8a1f, x, 3.0, 2.2, 0.03, { emissive: 0xff7a00, emissiveIntensity: 0.4 }));
   const bumper = new THREE.Group(); bumper.add(bumperModel()); bumper.position.set(0, 0.1, 3.25); cab.add(bumper);
-  tailLights(g, -2.2, 0.16, lights);
+  g.add(box(2.3, 0.1, 0.08, C.dark, 0, 0.16, -2.14, 0.02)); tailLights(g, -2.2, 0.16, lights);
   g.userData = { cab, bumper };
   return g;
 }
@@ -132,9 +149,10 @@ function posterTexture(i) {
     c.strokeStyle = '#fff6e4'; c.lineWidth = 16; c.strokeRect(8, 8, W - 16, H - 16);
   }, 512, 560);
 }
+let BRICK;
 function propModel(it) {
   const g = new THREE.Group(), [w, h, d] = it.size;
-  if (it.kind === 'brick') g.add(box(w - 0.02, h - 0.02, d, it.alt ? 0xb5473a : 0xc9604c, 0, 0, 0, 0.04), box(w - 0.1, 0.03, d + 0.01, 0xe6cdb8, 0, h / 2 - 0.02, 0, 0));
+  if (it.kind === 'brick') { BRICK ??= new THREE.RoundedBoxGeometry(w - 0.03, h - 0.03, d, 1, 0.04); g.add(mesh(BRICK, mat(it.alt ? 0xb5473a : 0xc9604c))); }
   else if (it.kind === 'plank') { g.add(box(w - 0.02, h, d, it.alt ? C.white : C.red, 0, 0, 0, 0.05)); g.add(box(w * 0.3, h + 0.01, d + 0.01, it.alt ? C.red : C.white, 0, 0, 0, 0)); }
   else if (it.kind === 'bumper') g.add(bumperModel());
   else {
@@ -320,12 +338,12 @@ export class View {
   addItem(it) {
     let m;
     if (it.unit) {
-      m = unitModel(it.kind, this.lights); it.unit.model = m;
+      m = bake(unitModel(it.kind, this.lights)); it.unit.model = m;
       if (it.kind === 'tractor') { this.truck = m; this.wheels = new Map(); }
-      for (const w of this.sim.wheels) if (w.unit === it.unit) { const s = new THREE.Group(); s.add(wheelModel()); m.add(s); this.wheels.set(w, s); }
-    } else if (it.size) m = propModel(it);
-    else if (it.cargo) m = cargoModel(it.kind);
-    else if (it.kind === 'cone') m = coneModel();
+      for (const w of this.sim.wheels) if (w.unit === it.unit) { const s = new THREE.Group(); s.add(bake(wheelModel())); m.add(s); this.wheels.set(w, s); }
+    } else if (it.size) m = it.kind === 'poster' || it.kind === 'brick' ? propModel(it) : bake(propModel(it));
+    else if (it.cargo) m = bake(cargoModel(it.kind));
+    else if (it.kind === 'cone') m = bake(coneModel());
     else if (it.kind === 'wheel') { m = new THREE.Group(); const w = wheelModel(); w.rotation.z = Math.PI / 2; m.add(w); }
     else {
       m = new THREE.Group(); const lift = it.kind === 'lift', th = lift ? 0.4 : 0.3;
