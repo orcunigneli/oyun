@@ -11,7 +11,7 @@ TIR ile yük taşıyıp engelleri geçtiğin ve düzgünce park ettiğin 3B tara
 | W A S D veya oklar | Gaz, direksiyon, fren ve geri |
 | Boşluk | El freni |
 | H | Korna |
-| C | Kamera: arkadan, yukarıdan, sürücü gözü |
+| C | Kamera: arkadan, yukarıdan, şoför kabini (çalışan aynalar ve göstergeler) |
 | R | Bölümü baştan başlat |
 | P veya Esc | Durdur |
 | M | Ses |

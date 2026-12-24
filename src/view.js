@@ -122,6 +122,48 @@ function unitModel(name, lights, P = PAINTS[0]) {
   g.userData = { cab, bumper };
   return g;
 }
+// Sürücü kabininin içi: yalnızca kabin kamerasında görünür. Sürücü solda oturur (sol = +X).
+export const EYE = [0.32, 2.2, 1.5];
+const DIAL = 2.2; // ibrenin orta noktadan iki yana açısı (radyan)
+let dials;
+function dialTexture(max, step, unit) {
+  return labelTexture((c, w) => {
+    const m = w / 2; c.fillStyle = '#16151d'; c.beginPath(); c.arc(m, m, m - 4, 0, 7); c.fill(); c.strokeStyle = '#8f8d9c'; c.lineWidth = 6; c.stroke();
+    c.fillStyle = c.strokeStyle = '#fff6e4'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 30px "Trebuchet MS", sans-serif';
+    for (let v = 0; v <= max; v += step / 2) { const a = -DIAL + v / max * DIAL * 2, x = Math.sin(a), y = -Math.cos(a), big = v % step === 0; c.lineWidth = big ? 6 : 3; c.beginPath(); c.moveTo(m + x * (m - 12), m + y * (m - 12)); c.lineTo(m + x * (m - (big ? 30 : 22)), m + y * (m - (big ? 30 : 22))); c.stroke(); if (big) c.fillText(v, m + x * (m - 50), m + y * (m - 50)); }
+    c.font = '19px "Trebuchet MS", sans-serif'; c.fillText(unit, m, m - 38);
+  });
+}
+function interiorModel(P, glass) {
+  const g = new THREE.Group(), still = new THREE.Group(), ink = 0x2b2a35, soft = 0x3d3b49, trim = 0xb08a5e; g.add(still);
+  const put = (...a) => { const m = box(...a); m.castShadow = m.receiveShadow = false; still.add(m); return m; };
+  put(2.5, 0.5, 0.75, ink, 0, 1.2, 2.88, 0.1); put(2.5, 0.05, 0.05, trim, 0, 1.3, 2.5, 0.02);
+  put(0.68, 0.34, 0.3, soft, EYE[0], 1.45, 2.76, 0.08); // gösterge kutusu
+  put(0.62, 0.42, 0.3, soft, -0.42, 1.28, 2.6, 0.06); for (let i = 0; i < 3; i++) put(0.12, 0.05, 0.03, [C.red, C.cab, C.teal][i], -0.6 + i * 0.18, 1.42, 2.44, 0.01); put(0.5, 0.14, 0.02, 0x16151d, -0.42, 1.26, 2.445, 0.01);
+  put(2.6, 0.34, 0.4, ink, 0, 2.94, 3.05, 0.06); for (const x of [-0.5, 0.5]) put(0.9, 0.16, 0.03, soft, x, 2.72, 2.95, 0.02);
+  for (const s of [-1, 1]) {
+    const a = put(0.08, 1.5, 0.11, ink, s > 0 ? 0.99 : -0.9, 2.12, 3.2, 0.03); a.rotation.x = -0.06;
+    put(0.1, 0.62, 2.4, P.cab, s * 1.2, 1.2, 2.0, 0.03); put(0.14, 0.07, 2.4, ink, s * 1.18, 1.53, 2.0, 0.02); put(0.1, 0.12, 2.4, ink, s * 1.2, 2.86, 2.0, 0.02); put(0.1, 1.5, 0.14, ink, s * 1.2, 2.2, 0.95, 0.02);
+    const x = s > 0 ? 1.3 : -1.45, z = s > 0 ? 3.12 : 3.4, k = s > 0 ? 0.88 : 1, y = 2.16; // dikiz aynası
+    put(0.5 * k, 0.8 * k, 0.07, C.dark, x, y, z + 0.05, 0.05); put(0.24, 0.04, 0.04, C.dark, x - s * 0.3, y + 0.3, z + 0.08, 0); put(0.24, 0.04, 0.04, C.dark, x - s * 0.3, y - 0.3, z + 0.08, 0);
+    const q = new THREE.PlaneGeometry(0.44 * k, 0.74 * k), uv = q.attributes.uv; for (let i = 0; i < 4; i++) uv.setX(i, 1 - uv.getX(i)); // ayna görüntüsü ters
+    const m = new THREE.Mesh(q, glass[s > 0 ? 0 : 1]); m.rotation.y = Math.PI; m.position.set(x, y, z); g.add(m);
+  }
+  bake(still); for (const m of still.children) m.receiveShadow = false;
+  const panel = new THREE.Group(); panel.position.set(EYE[0], 1.52, 2.6); panel.rotation.set(-0.5, Math.PI, 0, 'YXZ'); g.add(panel); const pins = [];
+  dials ??= [dialTexture(100, 20, 'km/sa'), dialTexture(24, 6, 'devir')];
+  for (const [x, tex] of [[-0.155, dials[0]], [0.155, dials[1]]]) {
+    const d = new THREE.Mesh(new THREE.CircleGeometry(0.14, 40), new THREE.MeshBasicMaterial({ map: tex })); d.position.set(x, 0, 0.012); panel.add(d);
+    const n = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.11, 0.004), new THREE.MeshBasicMaterial({ color: 0xff5a3c })), c = new THREE.Mesh(new THREE.CircleGeometry(0.018, 16), b.material); b.position.y = 0.045; c.position.z = 0.004; n.add(b, c); n.position.set(x, 0, 0.022); panel.add(n); pins.push(n);
+  }
+  const tilt = new THREE.Group(), wheel = new THREE.Group(); tilt.position.set(EYE[0], 1.32, 2.3); tilt.rotation.x = 0.62; tilt.add(wheel); g.add(tilt);
+  const w = (m) => { m.castShadow = m.receiveShadow = false; wheel.add(m); return m; };
+  w(mesh(new THREE.TorusGeometry(0.29, 0.024, 10, 48), mat(0x1d1c25))); w(cyl(0.085, 0.05, soft, 0, 0, 0, 24)).rotation.x = Math.PI / 2; w(cyl(0.04, 0.056, C.cab, 0, 0, 0, 20)).rotation.x = Math.PI / 2;
+  for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI]) { const k = w(box(0.045, 0.22, 0.02, soft, -Math.sin(a) * 0.17, Math.cos(a) * 0.17, 0, 0)); k.rotation.z = a; } bake(wheel); for (const m of wheel.children) m.receiveShadow = false;
+  const charm = new THREE.Group(); charm.position.set(-0.3, 2.66, 2.98); g.add(charm); // nazar boncuğu
+  const cord = box(0.008, 0.2, 0.008, C.white, 0, -0.1, 0, 0); charm.add(cord); [[0.05, 0x1f4fc4], [0.034, 0xffffff], [0.022, 0x6fc3ee], [0.011, 0x14131a]].forEach(([r, c], i) => { const e = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); e.rotation.y = Math.PI; e.position.set(0, -0.24, -0.006 - i * 0.002); charm.add(e); });
+  g.userData = { wheel, pins, charm }; g.visible = false; return g;
+}
 function bumperModel() {
   const g = new THREE.Group(); g.add(box(2.5, 0.36, 0.3, C.metal, 0, 0, 0, 0.08), box(0.62, 0.17, 0.03, C.white, 0, 0, 0.16, 0));
   for (const s of [-1, 1]) g.add(box(0.3, 0.14, 0.04, 0xfff3c4, s * 0.8, 0, 0.15, 0.02)); return g;
@@ -208,6 +250,9 @@ export class View {
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target);
     this.makeWorld();
+    // Dikiz aynaları: [sol, sağ] küçük görüntüler, arkaya bakan iki kameradan çizilir
+    this.mir = [1, -1].map(s => ({ s, cam: new THREE.PerspectiveCamera(50, 0.6, 0.1, 900), rt: new THREE.WebGLRenderTarget(this.low ? 180 : 330, this.low ? 300 : 550, { type: THREE.HalfFloatType, stencilBuffer: true, samples: this.low ? 0 : 4 }) }));
+    this.mirM = this.mir.map(m => new THREE.MeshBasicMaterial({ map: m.rt.texture })); this.turn = 0; this.rpm = 6;
     this.lights = { brake: new THREE.MeshStandardMaterial({ color: C.red, emissive: 0xff1500 }), rev: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff }) };
     this.puffs = []; this.puffT = 0; this.puffGeo = new THREE.IcosahedronGeometry(1, 1);
     this.level = null; this.mode = 0; this.orbit = { yaw: 0, pitch: 0, zoom: 1 }; this.camYaw = 0;
@@ -218,7 +263,7 @@ export class View {
   resize() {
     const w = innerWidth, h = innerHeight;
     this.r.setPixelRatio(Math.min(devicePixelRatio, this.low ? 1.6 : 2) * this.scale); this.r.setSize(w, h, false);
-    this.cam.aspect = w / h; this.cam.fov = w < h ? 68 : 52; this.cam.updateProjectionMatrix();
+    this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
   // Son 80 karenin ortalaması 45 kare/sn altındaysa çözünürlüğü bir kademe düşür, en sonda gölgeyi kapat
   pace(ms) {
@@ -243,10 +288,10 @@ export class View {
   }
   makeWorld() {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: (this.skyU = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() } }),
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: (this.skyU = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, lin: { value: 0 } }),
       vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 p; uniform vec3 a, b, c; void main(){ float h = max(p.y, 0.);
-        vec3 k = mix(a, b, smoothstep(0., .22, h)); k = mix(k, c, smoothstep(.18, .8, h)); gl_FragColor = vec4(k, 1.); }`,
+      fragmentShader: `varying vec3 p; uniform vec3 a, b, c; uniform float lin; void main(){ float h = max(p.y, 0.);
+        vec3 k = mix(a, b, smoothstep(0., .22, h)); k = mix(k, c, smoothstep(.18, .8, h)); gl_FragColor = vec4(mix(k, pow(k, vec3(2.2)), lin), 1.); }`,
     }));
     this.sky = sky; this.scene.add(sky);
     this.seaU = { t: { value: 0 } };
@@ -457,7 +502,7 @@ export class View {
     if (it.kind === 'brick' && this.bricks) { m = new THREE.Object3D(); m.userData.brick = this.bricks.count++; this.bricks.setColorAt(m.userData.brick, new THREE.Color(it.alt ? 0xb5473a : 0xc9604c)); this.models.set(it, m); return; }
     if (it.unit) {
       m = bake(unitModel(it.kind, this.lights, PAINTS[this.paint || 0])); it.unit.model = m;
-      if (it.kind === 'tractor') { this.truck = m; this.wheels = new Map(); }
+      if (it.kind === 'tractor') { m.add(m.userData.inside = interiorModel(PAINTS[this.paint || 0], this.mirM)); this.truck = m; this.wheels = new Map(); }
       for (const w of this.sim.wheels) if (w.unit === it.unit) { const s = new THREE.Group(); s.add(bake(wheelModel())); m.add(s); this.wheels.set(w, s); }
     } else if (it.size) m = it.kind === 'cam' || it.kind === 'brick' ? propModel(it) : bake(propModel(it));
     else if (it.cargo) m = bake(cargoModel(it.kind));
@@ -522,8 +567,25 @@ export class View {
     const p = this.truck.position;
     this.sun.target.position.copy(p); this.sun.position.set(p.x + 34, p.y + 52, p.z - 26);
     this.sky.position.copy(this.cam.position); this.sea.position.x = p.x; this.sea.position.z = p.z;
-    this.r.render(this.scene, this.cam);
+    this.mirrors(dt); this.r.render(this.scene, this.cam);
   }
+  // Kabin kamerası: göstergeler, direksiyon ve aynalar. Aynalar dış kabini de gösterir, ana görüntü göstermez.
+  mirrors(dt) {
+    const { cab, inside } = this.truck.userData, on = this.inCab, sh = this.r.shadowMap; inside.visible = on; cab.visible = !on; sh.autoUpdate = !on; if (!on) return;
+    const s = this.sim, kmh = Math.abs(s.speed) * 3.6, { wheel, pins, charm } = inside.userData;
+    const gear = kmh % 16 / 16, rpm = 6 + Math.min(1, kmh / 5) * (4 + gear * 8) + Math.max(0, s.engineLoad || 0) * 3; this.rpm += (rpm - this.rpm) * Math.min(1, dt * 6);
+    wheel.rotation.z = s.steer * 4.2; pins[0].rotation.z = DIAL - Math.min(1, kmh / 100) * DIAL * 2; pins[1].rotation.z = DIAL - Math.min(1, this.rpm / 24) * DIAL * 2;
+    const r = new THREE.Vector3(1, 0, 0).applyQuaternion(this.truck.quaternion); charm.rotation.z = -Math.asin(Math.max(-1, Math.min(1, r.y))) + Math.sin(this.t * 3) * 0.03 * Math.min(1, kmh / 20);
+    sh.needsUpdate = true; this.skyU.lin.value = 1; inside.visible = false; cab.visible = true; this.turn ^= 1;
+    this.mir.forEach((m, i) => {
+      if (this.low && i !== this.turn && !this.first) return; // telefonda her karede bir ayna
+      const at = v => new THREE.Vector3(...v).applyQuaternion(this.truck.quaternion).add(this.truck.position);
+      m.cam.position.copy(at([m.s * 1.56, 2.25, 2.75])); m.cam.up.set(0, 1, 0).applyQuaternion(this.truck.quaternion); m.cam.lookAt(at([m.s * 2.7, 0.3, -7])); this.sky.position.copy(m.cam.position);
+      this.r.setRenderTarget(m.rt); this.r.render(this.scene, m.cam);
+    });
+    this.r.setRenderTarget(null); this.first = false; this.skyU.lin.value = 0; inside.visible = true; cab.visible = false; this.sky.position.copy(this.cam.position);
+  }
+  setMode(m) { this.mode = m; this.orbit.yaw = this.orbit.pitch = 0; this.snap = true; document.body.dataset.cam = m; }
   // Kameranın baktığı nokta: çekici ile dorsenin arası
   mid(back) {
     const a = this.truck, b = this.sim.units[1].model, f = new THREE.Vector3(0, 0, -1), q = new THREE.Vector3(0, 0.0, -1.1).applyQuaternion(a.quaternion);
@@ -560,12 +622,12 @@ export class View {
     let d = yaw - this.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.camYaw += this.snap ? d : d * (1 - Math.exp(-dt * 3));
     const want = new THREE.Vector3(), long = this.sim.rig === 'cift', back = long ? 7 : 3.4, look = t.position.clone().addScaledVector(this.mid(back), 1);
-    this.truck.userData.cab.visible = true; let k = 7, up = 0;
+    let k = 7, up = 0; const inCab = this.mode === 2 && !menu; if (inCab && !this.inCab) this.first = true; this.inCab = inCab;
+    const A = this.cam.aspect, fov = inCab ? Math.min(88, Math.max(58, Math.atan(1.14 / A) * 114.6)) : A < 1 ? 68 : 52; if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); } // kabinde iki ayna da ekrana sığsın
     if (menu) { const a = this.t * 0.12 + 2.4; want.set(Math.sin(a) * 15, 6, Math.cos(a) * 15).add(look); look.y += 0.5; }
     else if (this.mode === 2) {
-      this.truck.userData.cab.visible = false;
-      want.set(0, 2.25, 2.9).applyQuaternion(t.quaternion).add(t.position);
-      look.copy(new THREE.Vector3(Math.sin(-o.yaw) * 12, 1.0 - o.pitch * 8, 2.9 + Math.cos(o.yaw) * 12).applyQuaternion(t.quaternion).add(t.position)); k = 999;
+      want.set(...EYE).applyQuaternion(t.quaternion).add(t.position);
+      look.copy(new THREE.Vector3(EYE[0] + Math.sin(-o.yaw) * 12, EYE[1] - 2.6 - o.pitch * 8, EYE[2] + Math.cos(o.yaw) * 12).applyQuaternion(t.quaternion).add(t.position)); k = 999;
     } else if (this.mode === 1) {
       const a = this.camYaw + o.yaw; up = a; want.set(-Math.sin(a) * 0.5, (long ? 40 : 33) * o.zoom, -Math.cos(a) * 0.5).add(look);
       look.x += Math.sin(a) * 2; look.z += Math.cos(a) * 2; want.x += Math.sin(a) * 2; want.z += Math.cos(a) * 2;

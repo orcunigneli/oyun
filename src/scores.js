@@ -23,7 +23,7 @@ export async function board(i) {
 }
 // Yalnızca kendi rekorunu geçen sonuç yazılır
 export async function submit(i, r) {
-  const me = id(), s = { n: player() || 'Şoför', c: r.cargo, a: r.total, t: Math.round(r.time * 100) / 100, d: Date.now() }; s.p = (r.total - r.cargo) * 10000 + s.t;
+  const me = id(), s = { n: player() || 'Şoför', c: r.cargo, a: r.total, t: Math.round(r.time * 1000) / 1000, d: Date.now() }; s.p = (r.total - r.cargo) * 10000 + s.t;
   const all = read(LOCAL, {}), k = key(i), old = all[k]?.[me];
   if (!old || s.p < old.p) { (all[k] ??= {})[me] = s; localStorage.setItem(LOCAL, JSON.stringify(all)); }
   if (online) await ask(`${k}/${me}.json`, { method: 'PUT', body: JSON.stringify((read(LOCAL, {})[k] || {})[me] || s) }).catch(() => {}); // daha kötü sonucu sunucu kabul etmez

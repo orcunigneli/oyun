@@ -12,7 +12,7 @@ const garage = { owned: [0], paint: 0, ...read('devirme.garaj', {}) }, stars = (
 const audio = new Audio();
 let view, sim, cur = 0, state = 'load', acc = 0, last = 0, doneAt = 0;
 const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
-const fmt = x => { const t = Math.floor(x * 10 + 1e-6) / 10; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
+const fmt = x => { const t = Math.round(x * 1000); return `${Math.floor(t / 60000)}:${(t % 60000 / 1000).toFixed(3).padStart(6, '0')}`; };
 const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 
 function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc = 0; view.load(sim); }
@@ -40,7 +40,7 @@ function drawGarage() {
   const n = stars();
   $('#paints').innerHTML = PAINTS.map((p, i) => { const own = n >= p.need || garage.owned.includes(i), hex = c => '#' + c.toString(16).padStart(6, '0'); return `<button data-p="${i}" class="${i === garage.paint ? 'on' : ''}" ${own ? '' : 'disabled'} title="${p.name}"><i style="background:linear-gradient(90deg, ${hex(p.cab)} 45%, ${hex(p.bed)} 45%)"></i><span>${p.name}</span><small>${i === garage.paint ? 'Seçili' : own ? 'Açık' : p.need + ' yıldız'}</small></button>`; }).join('');
 }
-function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; const rec = x => { $('#rec').textContent = x ? `${fmt(x.t)} ${x.n}` : 'yok'; }; rec(best[i]); skor.board(i).then(b => { best[i] = b.list[0]; if (cur === i) rec(best[i]); }); $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.mode = 0; keys.clear(); show('play'); stayOn(); audio.start(); document.activeElement?.blur(); }
+function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; const rec = x => { $('#rec').textContent = x ? `${fmt(x.t)} ${x.n}` : 'yok'; }; rec(best[i]); skor.board(i).then(b => { best[i] = b.list[0]; if (cur === i) rec(best[i]); }); $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.setMode(view.mode); keys.clear(); show('play'); stayOn(); audio.start(); document.activeElement?.blur(); }
 function result() {
   const r = sim.result, l = LEVELS[cur]; show('end');
   $('#end').className = r.win ? 'win' : 'fail';
@@ -97,7 +97,7 @@ function frame(t) {
   if (!window.__manual) { if (state === 'play') view.pace(dt * 1000); advance(dt); view.render(acc / DT, dt, state === 'menu' || state === 'load'); }
   requestAnimationFrame(frame);
 }
-const camera = () => { view.mode = (view.mode + 1) % 3; view.orbit.yaw = view.orbit.pitch = 0; view.snap = true; };
+const camera = () => { view.setMode((view.mode + 1) % 3); };
 const labels = () => { $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı'; };
 const sound = () => { audio.start(); audio.toggle(); labels(); tune(); };
 // Menü müziği: oyunun kendi müziği ya da oyuncunun bilgisayarından seçtiği şarkı
