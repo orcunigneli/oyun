@@ -41,7 +41,7 @@ export function engineLoop(sr, spec, N = 131072) {
 
 const TOPS = [3.2, 5.6, 8.6, 12.2, 19]; // vites başına son hız (m/sn)
 export class Audio {
-  constructor(ctx) { this.on = globalThis.localStorage?.getItem('devirme.ses') !== '0'; this.musOn = globalThis.localStorage?.getItem('devirme.muzik2') !== '0'; if (ctx) this.build(ctx); }
+  constructor(ctx) { this.on = globalThis.localStorage?.getItem('devirme.ses') !== '0'; this.musOn = false; if (ctx) this.build(ctx); }
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.build(new AC());
@@ -57,8 +57,10 @@ export class Audio {
     this.gi = gain(); this.gl = gain(); this.idle = loop(buf(engineLoop(c.sampleRate, IDLE)), this.gi); this.load = loop(buf(engineLoop(c.sampleRate, LOAD)), this.gl);
     this.roll = gain(); loop(this.noise, filt('lowpass', 240, 0.5, this.roll));
     this.skid = gain(); const sk = loop(this.noise, filt('bandpass', 1050, 5, this.skid)); sk.connect(filt('bandpass', 1500, 7, this.skid)); this.sk = sk;
-    this.horn = gain(); const hp = filt('lowpass', 2600, 0.7, this.horn), pk = filt('peaking', 1300, 1, hp); pk.gain.value = 14;
-    for (const f of [411.5, 457]) { const o = c.createOscillator(), g = gain(0.13, pk); o.type = 'sawtooth'; o.frequency.value = f; o.connect(g); o.start(); }
+    // TIR kornası: üç kalın hava borusu, hafif akortsuz; kısa bir hava üflemesiyle başlar
+    this.horn = gain(); this.hornO = []; const hp = filt('lowpass', 1900, 0.8, this.horn), pk = filt('peaking', 520, 0.9, hp), p2 = filt('peaking', 1150, 1.4, pk); pk.gain.value = 9; p2.gain.value = 7;
+    for (const [f, v] of [[138.6, 0.13], [139.9, 0.07], [174.6, 0.11], [207.7, 0.1], [69.3, 0.08]]) { const o = c.createOscillator(), g = gain(v, p2); o.type = 'sawtooth'; o.frequency.value = f; o.connect(g); o.start(); this.hornO.push([o, f]); }
+    loop(this.noise, filt('bandpass', 900, 0.6, gain(0.02, hp)));
     this.gear = 0; this.rev = 16; this.shift = 0; this.ld = 0; this.wasBrake = false; this.last = {}; this.beepT = 0; this.prevT = c.currentTime;
   }
   toggle() { this.on = !this.on; localStorage.setItem('devirme.ses', this.on ? '1' : '0'); if (this.ctx) this.master.gain.value = this.on ? 0.85 : 0; return this.on; }
@@ -79,7 +81,9 @@ export class Audio {
     const idle = 0.15 * Math.max(0, 1 - mix * 1.6) * (this.still > 1.5 ? 0.55 : 1);
     set(this.gi.gain, active ? idle : 0, 0.09); set(this.gl.gain, active ? 0.6 * mix ** 0.8 : 0);
     set(this.roll.gain, active ? Math.min(0.2, v * 0.012) : 0); set(this.skid.gain, active && s.skid > 0.08 ? Math.min(0.26, s.skid * 0.3) : 0, 0.08);
-    set(this.horn.gain, horn && active ? 0.6 : 0, 0.02);
+    const h = horn && active; if (h && !this.honk) for (const [o, f] of this.hornO) { o.frequency.cancelScheduledValues(t); o.frequency.setValueAtTime(f * 0.86, t); o.frequency.setTargetAtTime(f, t, 0.045); }
+    if (!h && this.honk) { for (const [o, f] of this.hornO) o.frequency.setTargetAtTime(f * 0.93, t, 0.06); this.air(0.06, 0.25, 3000, 0.5); }
+    this.honk = h; set(this.horn.gain, h ? 0.85 : 0, h ? 0.03 : 0.05);
     if (s.reversing && active && t > this.beepT) { this.beepT = t + 1; this.tone(1180, 0.4, 0.035, 'triangle'); }
   }
   tone(f, d, v = 0.2, type = 'sine', at = 0, f2 = f) {
@@ -122,17 +126,20 @@ export class Audio {
     else if (e.type === 'wheel') { this.crash(0.8); this.burst('highpass', 2500, 0.5, 0.5, 0.7); }
     else if (e.type === 'hiss') this.air(0.14 + 0.14 * v7, 0.85 + 0.3 * v7, 4600 * r, 0.6); // yana yatınca: "tısss"
     else if (e.type === 'air') this.air(0.3 + 0.14 * v7, 0.62, 5600 * r, 0.42, 0.005); // havalı fren: keskin başlayan "tşşş"
+    else if (e.type === 'coin') { this.tone(988, 0.09, 0.07, 'triangle'); this.tone(1319, 0.3, 0.08, 'triangle', 0.07); }
+    else if (e.type === 'close') [659, 880, 1175].forEach((f, i) => this.tone(f, 0.22, 0.07, 'triangle', i * 0.06));
+    else if (e.type === 'bell') { this.tone(740, 0.4, 0.09, 'triangle'); this.tone(1480 * 1.02, 0.25, 0.04, 'sine'); }
+    else if (e.type === 'train') { [311, 370, 466].forEach(f => this.tone(f, 1.1, 0.06, 'sawtooth')); this.burst('lowpass', 300, 0.6, 0.5, 2.2); }
     else if (e.type === 'lost') this.tone(392, 0.3, 0.08, 'triangle', 0.05, 262);
     else if (e.type === 'splash') { this.burst('lowpass', 700, 0.6, 1, 0.9); this.burst('bandpass', 2400, 0.6, 0.45, 1.3, 0.08); this.tone(120, 0.5, 0.5, 'sine', 0, 40); }
     else if (e.type === 'win') [[293.7, 0], [370, 0.09], [440, 0.18], [587.3, 0.3], [880, 0.3]].forEach(([f, a]) => { this.tone(f, 1.3, 0.14, 'sine', a); this.tone(f * 2.01, 0.6, 0.04, 'sine', a); });
     else if (e.type === 'fail') { this.tone(196, 0.6, 0.18, 'triangle', 0.15, 185); this.tone(147, 1, 0.2, 'triangle', 0.5, 110); }
   }
-  toggleMusic() { this.musOn = !this.musOn; localStorage.setItem('devirme.muzik2', this.musOn ? '1' : '0'); if (this.musOn && !this.on) this.toggle(); this.music(true); return this.musOn; }
   // Oyuncunun kendi bilgisayarından seçtiği şarkı; hiçbir yere gönderilmez
   setSong(blob) {
+    if (blob === (this.blob ?? null)) return; this.blob = blob;
     if (this.song) { this.song.pause(); URL.revokeObjectURL(this.song.src); this.song = null; }
     if (blob) { this.song = new window.Audio(URL.createObjectURL(blob)); this.song.loop = true; this.song.volume = 0.5; }
-    if (this.wantMusic) this.music(true);
   }
   // Menü müziği: orta tempolu, saz ve darbukalı bir yol havası
   music(on) {

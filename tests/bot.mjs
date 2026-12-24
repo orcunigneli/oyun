@@ -8,7 +8,7 @@ const AXLE = -1.3, BASE = 3.3; // çekicinin arka dingili ve dingil aralığı
 const middle = { tir: -3.15, cift: (2.0 + (-1.1 - 8.2 - 5.3)) / 2 };
 
 export function makeBot(sim, limit) {
-  const pts = [...sim.track.path], z = sim.track.zoneData, off = AXLE - middle[sim.rig];
+  const pts = sim.track.path.map(p => ({ ...p })), z = sim.track.zoneData, off = AXLE - middle[sim.rig];
   if (!pts.at(-1).rev) { // yolun sonunu park yerine bağla
     const s = Math.sin(z.yaw), c = Math.cos(z.yaw);
     for (let i = pts.length; i--;) if ((pts[i].x - z.x) * s + (pts[i].z - z.z) * c > off - 0.5) pts.splice(i, 1); else break;
@@ -23,10 +23,11 @@ export function makeBot(sim, limit) {
     const rev = !!pts[i].rev, last = j => j === pts.length - 1 || !!pts[j + 1].rev !== rev;
     const look = rev ? 4 : 4.5 + Math.abs(sim.speed) * 0.35;
     if (pts[i].wait && local(pts[i]).f < 0.6 && p.y < pts[i].waitY) return { throttle: 0, steer: 0, brake: true };
-    while (!last(i) && !(pts[i].wait && p.y < pts[i].waitY) && local(pts[i]).d < look) i++;
+    if (pts[i].train && !pts[i].go) { const d = local(pts[i]).f; if (d < 1 && sim.trainIn() > 11.5) pts[i].go = true; else if (d < 1) return { throttle: 0, steer: 0, brake: true }; }
+    while (!last(i) && !(pts[i].train && !pts[i].go) && !(pts[i].wait && p.y < pts[i].waitY) && local(pts[i]).d < look) i++;
     const l = local(pts[i]), dir = rev ? -1 : 1, left = l.f * dir;
     if (last(i) && left < 0.3) { if (i < pts.length - 1 && Math.abs(sim.speed) < 0.3) i++; return { throttle: 0, steer: 0, brake: true }; }
-    let end = left; for (let j = i; !last(j) && end < 60 && !(pts[j].wait && p.y < pts[j].waitY); j++) end += Math.hypot(pts[j + 1].x - pts[j].x, pts[j + 1].z - pts[j].z);
+    let end = left; for (let j = i; !last(j) && end < 60 && !(pts[j].wait && p.y < pts[j].waitY) && !(pts[j].train && !pts[j].go); j++) end += Math.hypot(pts[j + 1].x - pts[j].x, pts[j + 1].z - pts[j].z);
     let steer, bend = 0;
     if (rev) { // geri giderken dorseyi çizgi üstünde tut
       let k = i; while (!last(k)) k++; const a = pts[k], b = pts[k - 1], n = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / n, dz = (b.z - a.z) / n;

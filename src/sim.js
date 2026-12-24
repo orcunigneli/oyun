@@ -1,10 +1,11 @@
 // Fizik: TIR, yük, yol. Ekrandan bağımsızdır, bu yüzden testlerde tarayıcısız da çalışır.
 import RAPIER from '../lib/rapier.mjs';
-import { Track, ribbonMesh } from './track.js';
+import { Track, ribbonMesh, SOLID, corners, apart } from './track.js';
 
 export const DT = 1 / 120;
 const G = 9.81;
 export const WATER = -11;
+export const TRAIN = { every: 19, speed: 22, range: 48 }; // kaç saniyede bir geçer, hızı, görünen yarı yol
 const GROUND = 1, TRUCK = 2, CARGO = 4, PROP = 8, ALL = 0xffff;
 const groups = (m, f) => ((m << 16) | f) >>> 0;
 
@@ -77,7 +78,8 @@ export class Sim {
     this.level = level;
     this.rig = level.rig || 'tir';
     this.track = new Track(this.rig === 'cift' ? 20 : 11);
-    level.build(this.track);
+    level.build(this.track); this.track.finish(this.rig === 'cift' ? 0.5 : 0);
+    this.coins = this.track.coins.map(c => ({ ...c })); this.gold = 0; this.close = 0; this.solids = [];
     this.world = new RAPIER.World(V(0, -G, 0));
     this.world.timestep = DT;
     this.items = [];   // hareketli nesneler (görüntü bunları izler)
@@ -86,6 +88,7 @@ export class Sim {
     this.steer = 0; this.speed = 0; this.skid = 0; this.hold = 0; this.flip = 0; this.short = 0;
     this.result = null; this.damage = 0; this.inside = 0; this.posters = []; this.loosen = [];
     this.buildTrack();
+    this.buildTrain();
     this.buildTruck();
     this.buildCargo();
   }
@@ -104,8 +107,7 @@ export class Sim {
     }
     const fixed = (desc, o, dy) => w.createCollider(desc.setTranslation(o.x, o.y + dy, o.z).setRotation(yawQ(o.yaw)).setFriction(0.5).setCollisionGroups(g));
     for (const o of this.track.objects) {
-      if (o.kind === 'container') fixed(RAPIER.ColliderDesc.cuboid(1.2, 1.25, 3), o, 1.25);
-      else if (o.kind === 'block') fixed(RAPIER.ColliderDesc.cuboid(0.6, 0.6, 0.6), o, 0.6);
+      if (SOLID[o.kind]) { const z = o.size || SOLID[o.kind]; this.solids.push({ h: fixed(RAPIER.ColliderDesc.cuboid(z[0] / 2, z[1] / 2, z[2] / 2), o, z[1] / 2).handle, o, q: corners(o, z[0], z[2]), near: 9 }); }
       else if (o.kind === 'barrier') for (const i of [-1, 0, 1]) this.loose('plank', o, [1.3, 0.8, 0.5], [i * 1.33, 0.41, 0], 90, { alt: i & 1 });
       else if (o.kind === 'wall') for (let r = 0, n = o.n || 4; r < 4; r++) for (let i = 0; i < n - (r & 1); i++)
         this.loose('brick', o, [0.98, 0.5, 0.45], [i - (n - 1) / 2 + (r & 1) * 0.5, 0.251 + r * 0.501, 0], 70, { alt: (i + r) & 1 });
@@ -142,6 +144,34 @@ export class Sim {
         this.lift = { b, c, o, t: 0, wait: 0, up: false };
         this.track_item('lift', b, { len: o.len, w: o.w, dh: o.dh });
       }
+    }
+  }
+  buildTrain() {
+    const k = this.track.crossing; if (!k) return;
+    this.train = { k, cars: [0, 1, 2].map(i => { const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(k.x, WATER - 30, k.z).setRotation(yawQ(k.yaw + Math.PI / 2)));
+      const c = this.world.createCollider(RAPIER.ColliderDesc.cuboid(1.3, 1.6, 4.5).setFriction(0.2).setCollisionGroups(groups(PROP, TRUCK | CARGO)), b); return { b, c, it: this.track_item('car', b, { first: i === 0 }) }; }) };
+  }
+  // Trenin geçide varmasına kalan süre; tren geçitteyken 0
+  trainIn() { const t = (this.clock + 9) % TRAIN.every, a = TRAIN.every - 2.6, b = a + 2.2; return t < a ? a - t : t < b ? 0 : a + TRAIN.every - t; }
+  stepTrain() {
+    if (!this.train) return; const { k, cars } = this.train, t = (this.clock + 9) % TRAIN.every, head = -6 + (t - (TRAIN.every - 2.6)) * TRAIN.speed;
+    cars.forEach((c, i) => { let s = head - 4.5 - i * 9.4; if (s < -TRAIN.range) { const s2 = s + TRAIN.every * TRAIN.speed; if (s2 < TRAIN.range) s = s2; } const on = Math.abs(s) < TRAIN.range, x = Math.sin(k.yaw + Math.PI / 2), z = Math.cos(k.yaw + Math.PI / 2);
+      c.b.setNextKinematicTranslation(V(k.x + x * s, on ? k.y + 1.95 : WATER - 30, k.z + z * s)); c.on = on; });
+    const near = this.trainIn(); if (near < 1.4 && !this.hooted) { this.hooted = true; if (Math.hypot(this.truck.translation().x - k.x, this.truck.translation().z - k.z) < 60) this.events.push({ type: 'train' }); } if (near > 5) this.hooted = false; this.alarm = near < 3.2;
+    if (this.alarm && this.clock > (this.bellT || 0)) { this.bellT = this.clock + 0.45; if (Math.hypot(this.truck.translation().x - k.x, this.truck.translation().z - k.z) < 60) this.events.push({ type: 'bell' }); }
+    if (!this.result) for (const c of cars) if (c.on) this.world.contactPairsWith(c.c, o => { if ((o.collisionGroups() >>> 16) === TRUCK && !this.result) this.world.contactPair(c.c, o, m => { if (m.numSolverContacts() > 0 && !this.result) { this.events.push({ type: 'crash', v: 9, p: c.b.translation() }); this.finish({ win: false, why: 'Trene çarptın!' }); } }); });
+  }
+  // Altın toplama ve "kıl payı" geçişler
+  bonus() {
+    if (this.result || (this.tick = (this.tick || 0) + 1) % 8) return;
+    const T = this.units[0], h = add(T.pos, mul(T.fwd, 1.5));
+    for (const c of this.coins) if (!c.got && Math.hypot(c.x - h.x, c.z - h.z) < 2.3 && Math.abs(c.y - T.pos.y) < 3) { c.got = true; this.gold++; this.events.push({ type: 'coin' }); }
+    const Q = this.units.map(u => { const b = u.u.bed, [z0, z1, w] = b ? [b.z0, b.z1, b.half * 2] : [-1.9, 3.4, 2.4], m = (z0 + z1) / 2; return { y: u.pos.y, q: corners({ x: u.pos.x + u.fwd.x * m, z: u.pos.z + u.fwd.z * m, yaw: Math.atan2(u.fwd.x, u.fwd.z) }, w, z1 - z0) }; });
+    for (const s of this.solids) {
+      if (s.done || Math.abs(s.o.y - T.pos.y) > 3) continue; let d = 1e9;
+      if (Math.hypot(s.o.x - T.pos.x, s.o.z - T.pos.z) < 26) for (const u of Q) d = Math.min(d, apart(u.q, s.q));
+      s.near = Math.min(s.near, d); if (s.near < 0.03) s.done = true; // değdi
+      else if (s.near < 0.4 && d > s.near + 1.2) { s.done = true; if (this.clock > (this.closeT || 0)) { this.closeT = this.clock + 1.5; this.close++; this.gold++; this.events.push({ type: 'close' }); } }
     }
   }
   loose(kind, o, size, off, mass, data) {
@@ -372,7 +402,7 @@ export class Sim {
     if (!this.started && (input.throttle || input.steer)) this.started = true;
     if (this.started && !this.result) this.time += DT;
     this.drive(input);
-    this.stepLift();
+    this.stepLift(); this.stepTrain(); this.bonus();
     const before = this.units.map(u => u.b.linvel()), cb = this.cargo.map(c => c.body.linvel());
     this.world.step();
     this.units.forEach((u, i) => { const dv = len(sub(u.b.linvel(), add(before[i], V(0, -G * DT, 0)))); if (dv > 0.12) this.crash(u, dv, dot(before[i], u.fwd)); });
@@ -408,7 +438,7 @@ export class Sim {
     this.hold = this.inZone && !this.wrongWay && still && on >= this.level.need ? this.hold + DT : 0;
     if (this.hold > 1.5) {
       const lost = this.wheels.some(w => w.lost) || this.damage > 0.3, full = on === this.cargo.length;
-      return this.finish({ win: true, stars: 1 + (full && !lost ? 1 : 0) + (this.time <= this.level.par ? 1 : 0), full, lost, fast: this.time <= this.level.par });
+      return this.finish({ win: true, stars: 1 + (full && !lost ? 1 : 0) + (this.time <= this.level.par ? 1 : 0), full, lost, fast: this.time <= this.level.par, gold: this.gold, close: this.close });
     }
     if (pos.y < WATER + 0.5) { this.events.push({ type: 'splash', p: pos }); return this.finish({ win: false, why: 'TIR suya düştü' }); }
     for (const it of this.posters) {
