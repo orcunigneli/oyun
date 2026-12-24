@@ -4,11 +4,11 @@ import { View } from './view.js';
 import { Audio } from './audio.js';
 
 const $ = s => document.querySelector(s);
-const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit2')) || {}; } catch { return {}; } })();
+const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit3')) || {}; } catch { return {}; } })();
 const audio = new Audio();
 let view, sim, cur = 0, state = 'menu', acc = 0, last = 0, doneAt = 0;
 const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
-const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const fmt = x => { const t = Math.floor(x * 10 + 1e-6) / 10; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
 const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 
 function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc = 0; view.load(sim); }
@@ -27,7 +27,7 @@ function result() {
   $('#endS').innerHTML = r.win ? starRow(r.stars) : '';
   $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full && !r.lost ? 'ok' : ''}">${r.lost ? 'Tekerlek koptu' : `Yük ${r.cargo} / ${r.total}`}</li><li class="${r.damage < 0.01 ? 'ok' : ''}">Hasar %${Math.round(r.damage * 100)}</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Poster') ? 'Posterli tabelalara dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
   $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
-  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit2', JSON.stringify(saves)); }
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit3', JSON.stringify(saves)); }
 }
 function input() {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;

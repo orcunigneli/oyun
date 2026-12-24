@@ -71,8 +71,8 @@ export class Track {
     this.move(0.05); this.w = w0;
     return this;
   }
-  // Tekerlekler için iki ince ray
-  rails(len, { dh = 0, w = 1.05 } = {}) {
+  // Yan yana iki tahta
+  rails(len, { dh = 0, w = 1.1 } = {}) {
     this.end();
     const p0 = { x: this.x, y: this.y, z: this.z }, n = Math.round(len);
     const rib = [-1, 1].map(() => ({ kind: 'rail', pts: [] }));
@@ -108,6 +108,12 @@ export class Track {
     this.objects.push({ ...opt, kind, ...p, yaw: this.yaw - (opt.rot || 0) * RAD });
     return this;
   }
+  // Art arda sağ-sol viraj; ara: aradaki düzlük
+  snake(degs, r = 21, gap = 6) { for (const d of degs) this.turn(d, r).road(gap); return this; }
+  // İki poster arasından geçiş; open: aradaki boşluk (TIR 2.5 m geniş)
+  gate(x, z, open = 4.4, rot = 180) { return this.put('poster', x - open / 2 - 1.15, z, { rot }).put('poster', x + open / 2 + 1.15, z, { rot }); }
+  // Park yerinin iki yanına boydan boya poster dizer; half: ortadan postere uzaklık
+  aisle(x, z, half = 2.7, along = [-4.5, 0, 4.5]) { for (const a of along) this.put('poster', x - half, z + a, { rot: -90 }).put('poster', x + half, z + a, { rot: 90 }); return this; }
   way(x, z, rev = false) { const p = this.at(x, z); this.path.push({ ...p, rev }); return this; }
   // Park yeri. dir: true ise ok yönüne bakmak gerekir
   zone(x, z, rot = 0, { dir = false, w = 3.9, l = 13.4 } = {}) {

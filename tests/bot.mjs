@@ -48,7 +48,7 @@ export function makeBot(sim, limit) {
   };
 }
 // Bölüm başına hız sınırları (m/sn)
-export const LIMITS = [9, 5, 8, 5.5, 4.5, 8, 4, 5, 14, 7, 5];
+export const LIMITS = [9, 5, 7, 5, 4.5, 7, 4, 5, 14, 6, 5, 5];
 
 export function play(k, v = false, limit = LIMITS[k]) {
   const sim = new Sim(LEVELS[k]), bot = makeBot(sim, limit);
@@ -62,6 +62,12 @@ if (globalThis.process?.argv[1]?.endsWith('bot.mjs')) {
   await initPhysics();
   const only = process.argv[2] > 0 ? [process.argv[2] - 1] : LEVELS.map((_, i) => i), v = process.argv.includes('-v');
   let bad = 0;
+  // Yol kendi üstünden ya da çok yakınından geçmesin
+  for (const k of only) {
+    const sim = new Sim(LEVELS[k]), P = sim.track.path; let run = 0; const at = P.map((p, i) => (run += i ? Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z) : 0));
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (at[j] - at[i] > 45 && !P[j].rev && Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z) < 16) { console.log('ÇAKIŞMA', k + 1, LEVELS[k].name, at[i].toFixed(0), at[j].toFixed(0)); bad++; i = j = 1e9; }
+    sim.free();
+  }
   for (const k of only) {
     const r = play(k, v); if (!r?.win) bad++;
     console.log(r?.win ? 'GEÇTİ' : 'KALDI', k + 1, LEVELS[k].name, r ? (r.win ? `${r.stars} yıldız` : r.why) + `, süre ${r.time.toFixed(1)} / ${LEVELS[k].par}, yük ${r.cargo}/${r.total}, hasar ${r.damage.toFixed(2)}` : 'süre doldu');

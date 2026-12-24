@@ -1,7 +1,10 @@
 // Sesler: kayıt dosyası yok, hepsi tarayıcıda üretiliyor.
-// Motorun tını dengesi, gerçek bir ağır dizelin bant ölçümlerine göre ayarlandı.
-const BANDS = [[30, 80], [80, 160], [160, 320], [320, 640], [640, 1250], [1250, 2500], [2500, 5000], [5000, 10000]];
-const IDLE = [-36, -42, -42, -43, -44, -46, -50, -54], LOAD = [-35, -29, -28, -38, -39, -41, -45, -52]; // dB
+// Motor tek tek patlama değil, dolgun bir uğultudur: gürültü zemini + tur frekansının katları.
+// Seviyeler ağır bir dizelin ölçümlerine göre ayarlandı.
+const BANDS = [[14, 30], [30, 80], [80, 160], [160, 320], [320, 640], [640, 1250], [1250, 2500], [2500, 5000], [5000, 10000]];
+// hz: motor turu, bands: bant seviyeleri (dB), lines: tur frekansının katları (dB)
+export const IDLE = { hz: 16, bands: [-41, -36, -42, -44, -45, -46, -47, -49, -52], lines: { 1: -43, 2: -46, 3: -50, 4: -40, 5: -48, 8: -49, 9: -50 } };
+export const LOAD = { hz: 25, bands: [-39, -38, -32, -32, -39, -42, -43, -46, -52], lines: { 1: -41, 2: -43, 3: -49, 4: -36, 5: -46, 6: -46, 7: -39, 8: -44, 9: -40, 10: -41, 11: -43, 12: -45, 14: -47, 16: -48 } };
 
 function fft(re, im, inv) {
   const n = re.length;
@@ -15,31 +18,25 @@ function fft(re, im, inv) {
     }
   }
 }
-// Kesintisiz dönen motor sesi: silindir ateşlemeleri tek tek yazılır, sonra bantlar hedefe eşitlenir
-export function engineLoop(sr, pulses, target, N = 65536) {
-  const re = new Float64Array(N), im = new Float64Array(N), cyl = [1, 0.8, 0.94, 0.74, 1.08, 0.86];
-  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
-  for (let k = 0; k < pulses; k++) {
-    const at = Math.round((k + rnd() * 0.02) * N / pulses), amp = cyl[k % 6] * (1 + rnd() * 0.06), M = Math.round(sr * 0.09);
-    for (let i = 0; i < M; i++) {
-      const t = i / sr, a = Math.min(1, t * 900);
-      const body = Math.sin(2 * Math.PI * 58 * t) * Math.exp(-t * 32) + 0.8 * Math.sin(2 * Math.PI * 117 * t + 1) * Math.exp(-t * 38) + 0.6 * Math.sin(2 * Math.PI * 214 * t) * Math.exp(-t * 55) + 0.3 * Math.sin(2 * Math.PI * 430 * t) * Math.exp(-t * 80);
-      re[(at + i + N) % N] += amp * a * (body + rnd() * (0.5 * Math.exp(-t * 130) + 0.1 * Math.exp(-t * 25)));
-    }
+// Kesintisiz dönen motor sesi, doğrudan frekanslardan kurulur
+export function engineLoop(sr, spec, N = 131072) {
+  const re = new Float64Array(N), im = new Float64Array(N), hz = sr / N, k0 = Math.round(spec.hz / hz);
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, P = d => 10 ** (d / 10);
+  const free = spec.bands.map(P), put = (k, p) => { const a = Math.sqrt(p), f = rnd() * 2 * Math.PI; re[k] += a * Math.cos(f); im[k] += a * Math.sin(f); };
+  for (const [h, d] of Object.entries(spec.lines)) {
+    const k = h * k0, f = k * hz, j = BANDS.findIndex(([a, b]) => f >= a && f < b); free[j] = Math.max(free[j] * 0.35, free[j] - P(d));
+    [0.07, 0.2, 0.46, 0.2, 0.07].forEach((w, i) => put(k + i - 2, P(d) * w)); // hafif dalgalanma için çizgiler biraz yayılır
   }
-  fft(re, im);
-  const hz = sr / N, mid = BANDS.map(([a, b]) => Math.log2(Math.sqrt(a * b)));
-  for (let pass = 0; pass < 3; pass++) {
-    const gain = BANDS.map(([a, b], j) => { let s = 1e-20; for (let i = Math.ceil(a / hz); i < b / hz; i++) s += re[i] ** 2 + im[i] ** 2; return target[j] - 10 * Math.log10(s); });
-    for (let i = 0; i <= N / 2; i++) {
-      const f = i * hz, l = Math.log2(Math.max(f, 1)); let j = 0; while (j < 6 && l > mid[j + 1]) j++;
-      const t = Math.min(1, Math.max(0, (l - mid[j]) / (mid[j + 1] - mid[j]))), g = f < 22 || f > 14000 ? 0 : 10 ** ((gain[j] + (gain[j + 1] - gain[j]) * t) / 20);
-      re[i] *= g; im[i] *= g; if (i && i < N / 2) { re[N - i] = re[i]; im[N - i] = -im[i]; }
-    }
+  const mid = BANDS.map(([a, b]) => Math.log2(Math.sqrt(a * b))), den = BANDS.map(([a, b], j) => Math.log2(free[j] / ((b - a) / hz)));
+  for (let k = Math.ceil(12 / hz); k < Math.min(N / 2, 13000 / hz); k++) {
+    const l = Math.log2(k * hz); let j = 0; while (j < BANDS.length - 2 && l > mid[j + 1]) j++;
+    const t = Math.min(1.5, Math.max(-0.5, (l - mid[j]) / (mid[j + 1] - mid[j]))); put(k, 2 ** (den[j] + (den[j + 1] - den[j]) * t) * -Math.log(rnd() + 1e-9));
   }
+  for (let k = 1; k < N / 2; k++) { re[N - k] = re[k]; im[N - k] = -im[k]; }
   fft(re, im, true);
   let e = 0; for (let i = 0; i < N; i++) e += re[i] ** 2; e = Math.sqrt(e / N);
-  return Float32Array.from(re, x => Math.tanh(x / e * 0.22));
+  // Ateşlemelerin hafif nabzı; fazlası traktör sesi verir
+  return Float32Array.from(re, (x, i) => { const w = 2 * Math.PI * k0 * i / N; return x / e * 0.2 * (1 + 0.24 * Math.cos(4 * w) + 0.16 * Math.cos(w)); });
 }
 
 const TOPS = [3.2, 5.6, 8.6, 12.2, 19]; // vites başına son hız (m/sn)
@@ -57,14 +54,12 @@ export class Audio {
     const loop = (b, dest) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(dest); s.start(); return s; };
     const gain = (v = 0, dest = m) => { const g = c.createGain(); g.gain.value = v; g.connect(dest); return g; };
     const filt = (type, f, q, dest) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(dest); return b; };
-    const N = 65536, sr = c.sampleRate, near = f => Math.round(f * N / sr / 6) * 6; // tam 6 silindirlik turlar
-    this.pi = near(28); this.pl = near(56); this.fi = this.pi * sr / N; this.fl = this.pl * sr / N;
-    this.gi = gain(); this.gl = gain(); this.idle = loop(buf(engineLoop(sr, this.pi, IDLE)), this.gi); this.load = loop(buf(engineLoop(sr, this.pl, LOAD)), this.gl);
+    this.gi = gain(); this.gl = gain(); this.idle = loop(buf(engineLoop(c.sampleRate, IDLE)), this.gi); this.load = loop(buf(engineLoop(c.sampleRate, LOAD)), this.gl);
     this.roll = gain(); loop(this.noise, filt('lowpass', 240, 0.5, this.roll));
     this.skid = gain(); const sk = loop(this.noise, filt('bandpass', 1050, 5, this.skid)); sk.connect(filt('bandpass', 1500, 7, this.skid)); this.sk = sk;
     this.horn = gain(); const hp = filt('lowpass', 2600, 0.7, this.horn), pk = filt('peaking', 1300, 1, hp); pk.gain.value = 14;
     for (const f of [411.5, 457]) { const o = c.createOscillator(), g = gain(0.13, pk); o.type = 'sawtooth'; o.frequency.value = f; o.connect(g); o.start(); }
-    this.gear = 0; this.rpm = 600; this.shift = 0; this.ld = 0; this.wasBrake = false; this.last = {}; this.beepT = 0; this.prevT = c.currentTime;
+    this.gear = 0; this.rev = 16; this.shift = 0; this.ld = 0; this.wasBrake = false; this.last = {}; this.beepT = 0; this.prevT = c.currentTime;
   }
   toggle() { this.on = !this.on; localStorage.setItem('devirme.ses', this.on ? '1' : '0'); if (this.ctx) this.master.gain.value = this.on ? 0.85 : 0; return this.on; }
   // Her karede: devir, vites, yük, yuvarlanma, lastik ve hava freni
@@ -74,11 +69,13 @@ export class Audio {
     if (this.gear < 4 && v > TOPS[this.gear] * 0.93) { this.gear++; this.shift = 0.32; } else if (this.gear > 0 && v < TOPS[this.gear - 1] * 0.6) { this.gear--; this.shift = 0.2; }
     this.shift = Math.max(0, this.shift - dt);
     const on = active && this.shift === 0 ? Math.min(1, s.engineLoad * 1.4) : 0; this.ld += (on - this.ld) * Math.min(1, dt * 9);
-    const want = Math.max(590 + this.ld * 380 * Math.exp(-v), 1750 * v / TOPS[this.gear]); this.rpm += (want - this.rpm) * Math.min(1, dt * 7);
-    const f = this.rpm / 20, mix = Math.min(1, Math.max(0, this.ld * 0.9 + (this.rpm - 600) / 2600));
-    set(this.idle.playbackRate, f / this.fi); set(this.load.playbackRate, f / this.fl);
-    set(this.gi.gain, active ? 0.34 * (1 - mix * 0.8) : 0); set(this.gl.gain, active ? 0.95 * mix ** 1.3 : 0);
-    set(this.roll.gain, active ? Math.min(0.35, v * 0.022) : 0); set(this.skid.gain, active && s.skid > 0.12 ? Math.min(0.5, s.skid * 0.7) : 0, 0.04);
+    // Tur frekansı: boşta 16, tam devirde 28. Traktör gibi tek tek vurmaz, uğultu incelip kalınlaşır
+    const inGear = Math.min(1, v / TOPS[this.gear]), want = 15.5 + 12 * inGear + this.ld * 4 * (1 - inGear) + Math.sin(t * 2.3) * 0.12 + Math.sin(t * 5.1) * 0.08;
+    this.rev += (want - this.rev) * Math.min(1, dt * (this.shift ? 5 : 3.2));
+    const mix = Math.min(1, Math.max(0, this.ld));
+    set(this.idle.playbackRate, this.rev / IDLE.hz); set(this.load.playbackRate, this.rev / LOAD.hz);
+    set(this.gi.gain, active ? 0.42 * Math.sqrt(1 - mix * 0.95) : 0); set(this.gl.gain, active ? 0.92 * Math.sqrt(mix) : 0);
+    set(this.roll.gain, active ? Math.min(0.2, v * 0.012) : 0); set(this.skid.gain, active && s.skid > 0.12 ? Math.min(0.5, s.skid * 0.7) : 0, 0.04);
     set(this.horn.gain, horn && active ? 0.6 : 0, 0.02);
     if (active) { const b = s.braking && v > 0.4; if (this.wasBrake && !b && t - (this.last.air || -9) > 1.2) { this.last.air = t; this.burst('highpass', 3800, 0.5, 0.17, 0.4); this.burst('bandpass', 7000, 1, 0.12, 0.25); } this.wasBrake = b; }
     if (s.reversing && active && t > this.beepT) { this.beepT = t + 1; this.tone(1180, 0.4, 0.035, 'triangle'); }

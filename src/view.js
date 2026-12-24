@@ -263,9 +263,10 @@ export class View {
     for (const r of sim.track.ribbons) {
       all.push(...r.pts);
       const m = ribbonMesh(r.pts), rail = r.kind === 'rail';
-      g.add(mesh(this.geo(m, m.top), mat(rail ? C.rail : C.road, { side: THREE.DoubleSide })));
-      g.add(mesh(this.geo(m, m.side), mat(rail ? 0xb96f2c : C.side, { side: THREE.DoubleSide })));
+      g.add(mesh(this.geo(m, m.top), mat(rail ? C.wood2 : C.road, { side: THREE.DoubleSide })));
+      g.add(mesh(this.geo(m, m.side), mat(rail ? 0x8f5a36 : C.side, { side: THREE.DoubleSide })));
       if (!rail) this.lines(g, r.pts);
+      else for (let i = 1; i < r.pts.length - 1; i += 2) { const p = r.pts[i], b = box(p.w, 0.03, 0.07, 0x7a4a2b, p.x, p.y + 0.008, p.z, 0); b.rotation.y = p.yaw; g.add(b); }
       // ayaklar
       let acc = 99;
       r.pts.forEach((p, i) => {
