@@ -1,0 +1,19 @@
+{
+  "id": "devirme",
+  "name": "Devirme! TIR oyunu",
+  "short_name": "Devirme!",
+  "description": "Yükü düşürmeden, TIR'ı devirmeden engelleri geç ve park et.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#fff6e4",
+  "theme_color": "#1f7f80",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -28,6 +28,7 @@ Telefonda ekrandaki düğmeler çıkar.
 - `src/main.js`: menü ve oyun döngüsü
 - `src/scores.js`: isim ve sıralama (önce yük, sonra süre)
 - `src/config.js`: ortak sıralamanın Firebase adresi; boşsa sıralama oynanan bilgisayarda kalır
+- `manifest.webmanifest`, `sw.js`, `icon-*.png`: telefona uygulama gibi kurulma ve internetsiz oynama
 - `firebase-kurallari.json`: Firebase Realtime Database kuralları
 - `menu.mp3` (isteğe bağlı): ana klasöre bu adla konan şarkı menüde herkese çalar
 - `lib/`: Three.js 0.188.0 ve Rapier 0.21.0 (kendi lisanslarıyla)

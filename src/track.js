@@ -27,7 +27,7 @@ export class Track {
     this.x = 0; this.y = y; this.z = 0; this.yaw = 0;
     this.w = 5.4; this.bank = 0;
     this.ribbons = []; this.objects = []; this.path = [];
-    this.current = null; this.zoneData = null; this.lots = []; this.pits = []; this.crossing = null;
+    this.current = null; this.zoneData = null; this.lots = []; this.pits = []; this.crossing = null; this.gates = []; this.lamps = []; this.slick = false;
     this.start = { x: 0, y, z: behind, yaw: 0 };
     this.road(behind - 5); this.path = [];
   }
@@ -37,7 +37,7 @@ export class Track {
     return { x: this.x + s * z - c * x, y: this.y + y, z: this.z + c * z + s * x };
   }
   sample(extra = {}) {
-    if (!this.current) { this.current = { kind: 'road', pts: [] }; this.ribbons.push(this.current); }
+    if (!this.current) { this.current = { kind: 'road', pts: [], ice: this.slick }; this.ribbons.push(this.current); }
     this.current.pts.push({ x: this.x, y: this.y, z: this.z, yaw: this.yaw, w: this.w, bank: this.bank, ...extra });
   }
   mark(rev = false) { this.path.push({ x: this.x, y: this.y, z: this.z, rev }); }
@@ -117,13 +117,44 @@ export class Track {
     this.move(len); this.mark();
     return this;
   }
+  // Bundan sonraki yol buzlu (true) ya da kuru (false)
+  ice(on = true) { this.end(); this.slick = on; return this; }
+  // Yolun üstünden sallanan gülle. phase: çevrimin neresinden başladığı (sn)
+  hammer(phase = 0) {
+    this.road(8); this.path.at(-1).gate = this.gates.length; this.road(8);
+    const g = { kind: 'gulle', ...this.at(0, 0), yaw: this.yaw, phase }; this.gates.push(g); this.objects.push(g); return this.road(10);
+  }
+  // Belli aralıklarla havaya kalkan köprü
+  drawbridge(len = 15, phase = 0) {
+    this.road(8); this.path.at(-1).gate = this.gates.length; this.road(5); this.end();
+    const g = { kind: 'kapak', ...this.at(0, 0), yaw: this.yaw, len, w: this.w, phase }; this.gates.push(g); this.objects.push(g);
+    for (let i = 0; i < 5; i++) { this.move(len / 5); this.mark(); }
+    return this.road(12);
+  }
+  // Beşik gibi sağa sola yatan köprü
+  cradle(len = 30, deg = 8, every = 7) {
+    this.end(); this.objects.push({ kind: 'besik', ...this.at(0, len / 2), yaw: this.yaw, len: len - 0.2, w: 6.4, deg, every });
+    for (let i = 0; i < 10; i++) { this.move(len / 10); this.mark(); }
+    return this;
+  }
+  // Feribot: üstünde durunca dist metre ileri taşır
+  ferry(dist = 34, len = 17) {
+    this.end(); this.objects.push({ kind: 'lift', ...this.at(0, len / 2), yaw: this.yaw, len: len - 0.2, w: 6.4, dh: 0, go: dist, time: dist / 5 });
+    this.move(len / 2 + 1.85); this.stop(); this.move(dist + len / 2 - 1.85); this.mark(); return this;
+  }
+  // Döner tabla: üstünde durunca deg kadar döndürür (sağa artı), yol o yönden devam eder
+  table(deg, r = 8.8) {
+    this.end(); const c = this.at(0, r); this.objects.push({ kind: 'lift', ...c, yaw: this.yaw, r, len: r * 2, w: r * 2, dh: 0, spin: -deg * RAD, time: Math.abs(deg) / 13 });
+    this.move(r + 1.85); this.stop(); this.x = c.x; this.z = c.z; this.yaw -= deg * RAD; this.move(4); this.mark(); this.move(r - 4 + 0.05); this.mark(); return this;
+  }
+  // Deneme sürücüsü burada durup taşıyıcının işini bitirmesini bekler
+  stop() { this.mark(); this.path.at(-1).lift = this.objects.filter(o => o.kind === 'lift').length - 1; }
   lift(len = 18, dh = 5) {
     this.end();
     const p = this.at(0, len / 2);
-    this.objects.push({ kind: 'lift', ...p, yaw: this.yaw, len: len - 0.2, w: 6, dh });
+    this.objects.push({ kind: 'lift', ...p, yaw: this.yaw, len: len - 0.2, w: 6, dh, time: 5 });
     // Deneme sürücüsü ortada durup yükselmeyi bekler (çekicinin arka dingili ortadan 1.85 m ileride)
-    this.move(len / 2 + 1.85); this.mark();
-    Object.assign(this.path[this.path.length - 1], { wait: dh, waitY: this.y + dh });
+    this.move(len / 2 + 1.85); this.stop();
     this.move(len / 2 - 1.85); this.mark();
     this.y += dh;
     return this;
@@ -241,7 +272,7 @@ export class Track {
       while (i < P.length - 1) {
         let j = i; while (j < P.length - 1 && Math.abs(P[j + 1].yaw - P[i].yaw) < 1e-6 && Math.hypot(P[j + 1].x - P[j].x, P[j + 1].z - P[j].z) < 1.3) j++;
         for (let k = i + 7, last = -99; k < j - 5; k++) {
-          const p = P[k]; if (k < (rb.calm || 0) || k - last < 10 || p.w > 8 || taken.some(o => Math.abs(o.y - p.y) < 4 && Math.hypot(o.x - p.x, o.z - p.z) < (o.big ? 13 : o.kind === 'beton' ? 11 : 8))) continue;
+          const p = P[k]; if (k < (rb.calm || 0) || k - last < 10 || p.w > 8 || taken.some(o => Math.abs(o.y - p.y) < 4 && Math.hypot(o.x - p.x, o.z - p.z) < (o.big || o.kind === 'gulle' ? 13 : o.kind === 'beton' ? 11 : 8))) continue;
           const slope = (P[k + 1].y - P[k - 1].y) / 2, flat = Math.abs(slope) < 0.012 && Math.abs(p.bank) < 0.5, side = turn & 1 ? 1 : -1, q = (x, z = 0) => ({ x: p.x + Math.sin(p.yaw) * z - Math.cos(p.yaw) * x, y: p.y + slope * z, z: p.z + Math.cos(p.yaw) * z + Math.sin(p.yaw) * x, yaw: p.yaw, slope });
           const kind = this.pitsOnly ? 0 : this.smoothRun ? 1 + turn % 2 * 2 : flat ? turn % 4 : 0, room = k - i > 12 && j - k > 9;
           if (kind === 1 && room) { const o = { kind: 'beton', ...q(side * (p.w / 2 - 0.3)), size: [0.9, 1.1, 3.4], road: true }; this.objects.push(o); }
@@ -300,8 +331,24 @@ export class Track {
         taken.push(q); this.objects.push(o);
       }
     }
-    this.busy(rnd);
+    this.busy(rnd); this.poles();
     return this;
+  }
+  // Sokak lambaları: yalnızca düz yerlerde, yolun açığında; dorsenin süpürdüğü yere denk gelen konmaz
+  poles() {
+    const all = this.ribbons.flatMap(r => r.pts); let k = 0;
+    for (const r of this.ribbons) {
+      if (r.kind !== 'road') continue; let acc = 14; const P = r.pts;
+      P.forEach((p, i) => {
+        const q = P[i - 1]; acc += q ? Math.hypot(p.x - q.x, p.z - q.z) : 0; if (acc < 26 || i < 9 || i > P.length - 9 || Math.abs(p.bank) > 1) return;
+        const bend = P.slice(Math.max(0, i - 9), i + 10).reduce((a, n) => Math.max(a, Math.abs(n.yaw - p.yaw)), 0); if (bend > 0.02) return;
+        for (const s of k & 1 ? [1, -1] : [-1, 1]) {
+          const e = p.w / 2 + 1.3, l = { x: p.x + Math.cos(p.yaw) * s * e, y: p.y, z: p.z - Math.sin(p.yaw) * s * e, yaw: p.yaw, s, w: p.w };
+          if (all.some(n => Math.abs(n.y - p.y) < 7 && Math.hypot(n.x - l.x, n.z - l.z) < n.w / 2 + 1.1) || this.objects.some(o => Math.hypot(o.x - l.x, o.z - l.z) < (o.kind === 'gulle' || o.kind === 'lift' ? 12 : 2.5))) continue;
+          this.lamps.push(l); acc = 0; k++; return;
+        }
+      });
+    }
   }
   way(x, z, rev = false) { const p = this.at(x, z); this.path.push({ ...p, rev }); return this; }
   // Park yeri. dir: true ise ok yönüne bakmak gerekir

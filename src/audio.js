@@ -127,6 +127,8 @@ export class Audio {
       this.burst('highpass', 3200, 0.6, 0.9, 0.16); this.burst('bandpass', 1500, 0.8, 0.6, 0.1);
       for (let i = 0; i < 26; i++) { const a = 0.02 + Math.random() ** 1.6 * 0.9; this.tone(2200 + Math.random() * 4800, 0.05 + Math.random() * 0.16, 0.05 * (1.1 - a), 'sine', a); if (i % 3 === 0) this.burst('highpass', 4500, 1, 0.22 * (1.1 - a), 0.05, a); }
     }
+    else if (e.type === 'whoosh') this.burst('bandpass', 420, 0.8, 0.5, 1.3);
+    else if (e.type === 'wind') { this.burst('bandpass', 520, 0.7, 0.45, e.v || 2.5); this.burst('bandpass', 1150, 1.2, 0.2, (e.v || 2.5) * 0.8, 0.3); }
     else if (e.type === 'wheel') { this.crash(0.8); this.burst('highpass', 2500, 0.5, 0.5, 0.7); }
     else if (e.type === 'hiss') this.air(0.14 + 0.14 * v7, 0.85 + 0.3 * v7, 4600 * r, 0.6); // yana yatınca: "tısss"
     else if (e.type === 'air') this.air(0.3 + 0.14 * v7, 0.62, 5600 * r, 0.42, 0.005); // havalı fren: keskin başlayan "tşşş"

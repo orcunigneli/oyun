@@ -149,4 +149,60 @@ export const LEVELS = [
       t.pitsOnly = true; t.road(16, { w: 4.6 }).road(140, { dh: -27 }).road(3, { w: 5 }).park('yan', 1);
     },
   },
+  {
+    name: 'Burgu', theme: 'sonbahar', y: 25, hint: 'Dönerek iniyorsun. Hızlanırsan yük dışarı savrulur.',
+    cargo: [...row('barrel', 3, -0.2, 1.1), ...row('ball', 1, -4.2, 1.2)], need: 5, par: 110,
+    build(t) {
+      t.pitsOnly = true; t.road(16); for (let i = 0; i < 6; i++) t.turn(90, 14 + i * 4.4, { dh: -4 }); t.road(20).park('ters', -1);
+    },
+  },
+  {
+    name: 'Gülle', theme: 'aksam', hint: 'Gülle savrulunca hemen geç! Aralarda durup sıradakini bekleyebilirsin.',
+    cargo: row('crate', 3, -0.2, 1.15), need: 3, par: 130,
+    build(t) {
+      t.road(20).hammer(0).road(6).corner(1, 6.6).hammer(4).hammer(7).road(6).turn(-90, 20).road(10, { dh: 1.5 }).hammer(2).road(4).park('yan', 1);
+    },
+  },
+  {
+    name: 'Buz Yolu', theme: 'kar', hint: 'Mavi yol buz! Virajdan önce yavaşla, buzda sert fren yapma.',
+    cargo: row('crate', 3, -0.2, 1.15), need: 4, par: 125,
+    build(t) {
+      t.pitsOnly = true; t.road(24, { w: 6 }).ice().road(18, { w: 7 }).turn(60, 26).road(16).turn(-90, 26).road(26, { dh: -2.5 }).turn(70, 28).road(10).ice(false).road(12, { w: 5.4 }).corner(-1, 6.6).road(8).ice().road(24, { w: 6.4 }).ice(false).road(10, { w: 5.4 }).park('u', 1);
+    },
+  },
+  {
+    name: 'Açılır Köprü', theme: 'gun', hint: 'Zil çalınca köprü kalkar. Üstünde yakalanma!',
+    cargo: [...row('barrel', 4, -0.2, 1.05), ['barrel', 0, -4.6]], need: 6, par: 150,
+    build(t) {
+      t.road(22).drawbridge(15, 0).turn(80, 20).road(8).drawbridge(15, 6).road(8).corner(-1, 6.6).road(14).walls(5, 3.8).drawbridge(17, 12).turn(-60, 20).road(8).park('geri', 1);
+    },
+  },
+  {
+    name: 'Rüzgâr', theme: 'sis', wind: { f: 9000, every: 8, dur: 2.8 }, hint: 'Rüzgâr yandan eser. Uyarıyı görünce yavaşla ve ters yöne kır.',
+    cargo: [...row('fridge', 2, -0.2, 1.1), ['fridge', 0, -2.6]], need: 3, par: 130,
+    build(t) {
+      t.pitsOnly = true; t.road(24).road(30, { dh: 4, w: 5 }).turn(60, 22).road(24, { w: 4.8 }).rails(22, { w: 1.3 }).road(18, { w: 5.4 }).turn(-100, 20).road(36, { w: 5 }).turn(40, 24).road(12, { w: 5.4 }).park('ters', 1);
+    },
+  },
+  {
+    name: 'Feribot', theme: 'aksam', hint: 'Bütün tekerlekler feribottayken dur. Yolculukta frende kal.',
+    cargo: [...row('crate', 2, -0.2, 1.15), ...row('ball', 2, -2.8, 1.2)], need: 5, par: 165,
+    build(t) {
+      t.road(24).ferry(36).road(14).corner(1, 6.6).makas(2).road(6, { w: 5.4 }).ferry(30).road(16).turn(70, 20).road(10).park('u', -1);
+    },
+  },
+  {
+    name: 'Döner Tabla', theme: 'gun', hint: 'Tablanın ortasında dur, seni yeni yola çevirsin.',
+    cargo: beams, need: 6, par: 165,
+    build(t) {
+      t.road(24).table(90).road(12).road(20, { dh: 3 }).table(-120).road(22).slalom([1, -1]).road(4, { w: 5.4 }).table(90).road(14).park('geri', 1);
+    },
+  },
+  {
+    name: 'Beşik Köprü', theme: 'gece', hint: 'Köprü sağa sola yatıyor. Düz geçtiği anı yakala, ortasından git.',
+    cargo: [...row('barrel', 3, -0.2, 1.1), ...row('crate', 1, -4, 1.15)], need: 5, par: 130,
+    build(t) {
+      t.road(22).cradle(30, 7, 7).road(14).turn(-80, 20).road(8).cradle(34, 8, 6).road(12).corner(1, 6.6).road(8).cradle(26, 9, 5).road(14).park('yan', -1);
+    },
+  },
 ];

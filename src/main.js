@@ -40,7 +40,7 @@ function drawGarage() {
   const n = stars();
   $('#paints').innerHTML = PAINTS.map((p, i) => { const own = n >= p.need || garage.owned.includes(i), hex = c => '#' + c.toString(16).padStart(6, '0'); return `<button data-p="${i}" class="${i === garage.paint ? 'on' : ''}" ${own ? '' : 'disabled'} title="${p.name}"><i style="background:linear-gradient(90deg, ${hex(p.cab)} 45%, ${hex(p.bed)} 45%)"></i><span>${p.name}</span><small>${i === garage.paint ? 'Seçili' : own ? 'Açık' : p.need + ' yıldız'}</small></button>`; }).join('');
 }
-function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; const rec = x => { $('#rec').textContent = x ? `${fmt(x.t)} ${x.n}` : 'yok'; }; rec(best[i]); skor.board(i).then(b => { best[i] = b.list[0]; if (cur === i) rec(best[i]); }); $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.mode = 0; keys.clear(); show('play'); audio.start(); document.activeElement?.blur(); }
+function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; const rec = x => { $('#rec').textContent = x ? `${fmt(x.t)} ${x.n}` : 'yok'; }; rec(best[i]); skor.board(i).then(b => { best[i] = b.list[0]; if (cur === i) rec(best[i]); }); $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.mode = 0; keys.clear(); show('play'); stayOn(); audio.start(); document.activeElement?.blur(); }
 function result() {
   const r = sim.result, l = LEVELS[cur]; show('end');
   $('#end').className = r.win ? 'win' : 'fail';
@@ -71,7 +71,7 @@ function advance(dt) {
   for (const e of sim.events) {
     if (state === 'menu' || state === 'load') continue; audio.event(e);
     if (e.type === 'crash' || e.type === 'land') { const v = e.v / 7; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); }
-    if (e.type === 'crash' && e.v > 2) { view.burst(e.p, 0xffc93c, 6, 4); view.burst(e.p, 0x8d8790, 7, 3); }
+    if (e.type === 'crash' && e.v > 2) { if (document.body.classList.contains('touch')) navigator.vibrate?.(Math.min(120, e.v * 15)); view.burst(e.p, 0xffc93c, 6, 4); view.burst(e.p, 0x8d8790, 7, 3); }
     if (e.type === 'glass') view.shatter(e.it);
     if (e.type === 'splash') view.burst({ x: e.p.x, y: e.p.y + 1, z: e.p.z }, 0xe8fffb, 26, 8);
     if (e.type === 'win') for (const c of [0xffb928, 0xe5483d, 0x2a9d9a, 0xfffaf0]) view.burst({ x: p.x, y: p.y + 3, z: p.z }, c, 14, 8);
@@ -87,14 +87,14 @@ function hud() {
   $('#time').textContent = fmt(sim.time); $('#cargo').textContent = `${sim.cargoOn} / ${sim.cargo.length}`; $('#cargo').parentElement.classList.toggle('bad', sim.cargoOn < sim.cargo.length);
   $('#kmh').textContent = Math.round(Math.abs(sim.speed) * 3.6);
   const lift = sim.lift && sim.lift.wait > 0 && sim.lift.t < 1;
-  const msg = sim.result ? '' : sim.wrongWay ? 'Ters yöndesin, oka göre park et' : sim.inZone ? (sim.hold ? 'Bekle…' : 'Dur!') : sim.inside > 1 ? `Tekerlek ${sim.inside} / ${sim.wheelCount}` : stuck > 3 ? 'Takıldın mı? R ile baştan başla' : sim.alarm && nearTrain() ? 'Tren geliyor!' : lift ? 'Yükseliyor, bekle…' : '';
+  const msg = sim.result ? '' : sim.wrongWay ? 'Ters yöndesin, oka göre park et' : sim.inZone ? (sim.hold ? 'Bekle…' : 'Dur!') : sim.inside > 1 ? `Tekerlek ${sim.inside} / ${sim.wheelCount}` : stuck > 3 ? 'Takıldın mı? R ile baştan başla' : sim.alarm && nearTrain() ? 'Tren geliyor!' : lift ? (sim.lift.o.go ? 'Yolculuk var, frende kal…' : sim.lift.o.spin ? 'Tabla dönüyor, frende kal…' : 'Yükseliyor, bekle…') : sim.gustDir ? (sim.gustDir > 0 ? 'Rüzgâr soldan!  ▶▶' : '◀◀  Rüzgâr sağdan!') : sim.bridgeBell ? 'Köprü kalkıyor!' : '';
   $('#dmg').textContent = `%${Math.round(sim.damage * 100)}`; $('#dmg').parentElement.classList.toggle('bad', sim.damage > 0.4);
   $('#msg').textContent = msg; $('#msg').style.setProperty('--p', Math.min(1, sim.hold / 1.5)); $('#msg').hidden = !msg;
   if (sim.time > 7) $('#hint').className = 'gone';
 }
 function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t;
-  if (!window.__manual) { advance(dt); view.render(acc / DT, dt, state === 'menu' || state === 'load'); }
+  if (!window.__manual) { if (state === 'play') view.pace(dt * 1000); advance(dt); view.render(acc / DT, dt, state === 'menu' || state === 'load'); }
   requestAnimationFrame(frame);
 }
 const camera = () => { view.mode = (view.mode + 1) % 3; view.orbit.yaw = view.orbit.pitch = 0; view.snap = true; };
@@ -146,6 +146,10 @@ for (const b of document.querySelectorAll('[data-t]')) {
   b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); set(1)(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(0));
 }
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+// Telefonda tam ekran ve yatay; izin verilmezse sorun değil
+const wide = async () => { if (!document.body.classList.contains('touch')) return; try { if (!document.fullscreenElement && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* tarayıcı desteklemiyor */ } };
+let awake = null; const stayOn = async () => { try { if (state === 'play' && !document.hidden) awake ??= await navigator.wakeLock?.request('screen'); awake?.addEventListener('release', () => { awake = null; }, { once: true }); } catch { /* pil koruması */ } };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 const cv = $('#c'); let drag = null;
 cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => { if (!drag) return; const o = view.orbit; o.yaw -= (e.clientX - drag[0]) * 0.006; o.pitch = Math.max(-0.35, Math.min(0.95, o.pitch + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; });
@@ -156,6 +160,6 @@ try {
   await initPhysics(); view = new View(cv); view.paint = garage.paint; load(0); requestAnimationFrame(frame);
   // Tarayıcılar sese ancak bir tıklamadan sonra izin verir; bu yüzden önce "Başla" düğmesi çıkar
   $('#load').innerHTML = '<form><b>Devirme!</b><label>Adın <input id="name" maxlength="16" required autocomplete="nickname" placeholder="Sıralamada görünür"></label><button id="go">Başla</button></form>'; $('#name').value = skor.player();
-  $('#load form').onsubmit = e => { e.preventDefault(); if (!skor.setPlayer($('#name').value)) return; audio.start(); $('#load').remove(); show('menu'); }; ($('#name').value ? $('#go') : $('#name')).focus();
+  $('#load form').onsubmit = e => { e.preventDefault(); if (!skor.setPlayer($('#name').value)) return; audio.start(); $('#load').remove(); show('menu'); wide(); }; ($('#name').value ? $('#go') : $('#name')).focus();
   window.__oyun = { audio, play, advance, get sim() { return sim; }, view, set forced(f) { forced = f; }, get state() { return state; }, acc: () => acc / DT };
 } catch (e) { console.error(e); $('#load').textContent = 'Oyun açılamadı. Tarayıcın 3B grafikleri desteklemiyor olabilir. Chrome veya Edge ile dene.'; }

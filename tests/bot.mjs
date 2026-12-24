@@ -22,12 +22,14 @@ export function makeBot(sim, limit) {
     const local = t => { const dx = t.x - rx, dz = t.z - rz; return { f: dx * fx + dz * fz, r: -dx * fz + dz * fx, d: Math.hypot(dx, dz) }; };
     const rev = !!pts[i].rev, last = j => j === pts.length - 1 || !!pts[j + 1].rev !== rev;
     const look = rev ? 4 : 4.5 + Math.abs(sim.speed) * 0.35;
-    if (pts[i].wait && local(pts[i]).f < 0.6 && p.y < pts[i].waitY) return { throttle: 0, steer: 0, brake: true };
+    const busy = q => q.lift >= 0 && sim.lifts[q.lift].t < 1 || q.gate >= 0 && !q.go; // beklenecek nokta
+    if (pts[i].lift >= 0) { if (!busy(pts[i])) i++; else if (local(pts[i]).f < 0.6) return { throttle: 0, steer: 0, brake: true }; }
+    if (pts[i].gate >= 0 && !pts[i].go) { const g = sim.track.gates[pts[i].gate], d = local(pts[i]).f; if (sim.gateIn(pts[i].gate) > (g.kind === 'gulle' ? 7.3 : 8.3) - Math.min(2, Math.abs(sim.speed) * 0.5) && d < 6) pts[i].go = true; else if (d < 4.6) return { throttle: 0, steer: 0, brake: true }; }
     if (pts[i].train && !pts[i].go) { const d = local(pts[i]).f; if (d < 1 && sim.trainIn() > 11.5) pts[i].go = true; else if (d < 1) return { throttle: 0, steer: 0, brake: true }; }
-    while (!last(i) && !(pts[i].train && !pts[i].go) && !(pts[i].wait && p.y < pts[i].waitY) && local(pts[i]).d < look) i++;
+    while (!last(i) && !(pts[i].train && !pts[i].go) && !busy(pts[i]) && local(pts[i]).d < look) i++;
     const l = local(pts[i]), dir = rev ? -1 : 1, left = l.f * dir;
     if (last(i) && left < 0.3) { if (i < pts.length - 1 && Math.abs(sim.speed) < 0.3) i++; return { throttle: 0, steer: 0, brake: true }; }
-    let end = left; for (let j = i; !last(j) && end < 60 && !(pts[j].wait && p.y < pts[j].waitY) && !(pts[j].train && !pts[j].go); j++) end += Math.hypot(pts[j + 1].x - pts[j].x, pts[j + 1].z - pts[j].z);
+    let end = left; for (let j = i; !last(j) && end < 60 && !busy(pts[j]) && !(pts[j].train && !pts[j].go); j++) end += Math.hypot(pts[j + 1].x - pts[j].x, pts[j + 1].z - pts[j].z);
     let steer, bend = 0;
     if (rev) { // geri giderken dorseyi çizgi üstünde tut
       let k = i; while (!last(k)) k++; const a = pts[k], b = pts[k - 1], n = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / n, dz = (b.z - a.z) / n;
@@ -49,7 +51,7 @@ export function makeBot(sim, limit) {
   };
 }
 // Bölüm başına hız sınırları (m/sn)
-export const LIMITS = [6, 5, 6, 5, 3.4, 6, 4, 5, 17, 6, 5, 5, 5, 6, 6, 5, 6];
+export const LIMITS = [6, 5, 6, 5, 3.4, 6, 4, 5, 17, 6, 5, 5, 5, 6, 6, 5, 6, 5, 6, 5, 6, 4.5, 5, 5, 4.5];
 
 export function play(k, v = false, limit = LIMITS[k]) {
   const sim = new Sim(LEVELS[k]), bot = makeBot(sim, limit);
@@ -66,7 +68,7 @@ if (globalThis.process?.argv[1]?.endsWith('bot.mjs')) {
   // Yol kendi üstünden ya da çok yakınından geçmesin
   for (const k of only) {
     const sim = new Sim(LEVELS[k]), P = sim.track.path; let run = 0; const at = P.map((p, i) => (run += i ? Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z) : 0));
-    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (at[j] - at[i] > 45 && !P[j].rev && !(P[i].tight && P[j].tight) && Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z) < (P[i].tight || P[j].tight ? 10.4 : 16)) { console.log('ÇAKIŞMA', k + 1, LEVELS[k].name, at[i].toFixed(0), at[j].toFixed(0)); bad++; i = j = 1e9; }
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (at[j] - at[i] > 45 && !P[j].rev && !(P[i].tight && P[j].tight) && Math.abs(P[i].y - P[j].y) < 6 && Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z) < (P[i].tight || P[j].tight ? 10.4 : 16)) { console.log('ÇAKIŞMA', k + 1, LEVELS[k].name, at[i].toFixed(0), at[j].toFixed(0)); bad++; i = j = 1e9; }
     // Şeritler başka bir yolun ya da alanın içine girmesin
     const R = sim.track.ribbons, hit = new Set(); R.forEach((a, i) => R.forEach((b, j) => { if (j <= i + 1 || ((a.kind === 'rail' || b.kind === 'rail') && j <= i + 2)) return; for (const p of a.pts) for (const q of b.pts) if (Math.abs(p.y - q.y) < 5 && Math.hypot(p.x - q.x, p.z - q.z) < (a.kind === 'lot' || b.kind === 'lot' ? 0 : (p.w + q.w) / 2 - 0.3)) hit.add(i + '-' + j);
       for (const [l, m] of [[a, b], [b, a]]) if (l.kind === 'lot') { const o = l.pts[0], e = l.pts.at(-1), s = Math.sin(o.yaw), c = Math.cos(o.yaw), len = Math.hypot(e.x - o.x, e.z - o.z); for (const q of m.pts) { const dx = q.x - o.x, dz = q.z - o.z, f = dx * s + dz * c, x = Math.abs(-dx * c + dz * s); if (f > 0.5 && f < len - 0.5 && x < o.w / 2 + q.w / 2 - 0.3 && Math.abs(q.y - o.y) < 5) hit.add(i + '-' + j); } } }));

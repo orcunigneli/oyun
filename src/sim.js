@@ -6,6 +6,8 @@ export const DT = 1 / 120;
 const G = 9.81;
 export const WATER = -11;
 export const TRAIN = { every: 25, speed: 16, range: 48, cars: 8, block: 5.2 }; // kaç saniyede bir geçer, hızı, görünen yarı yol, vagon, geçidi kapattığı süre
+export const HAMMER = { every: 9.5, free: 7.9, angle: 1.15, len: 7.6, top: 9.6, r: 1.15 }; // gülle: çevrim, yolun açık kaldığı süre, açı, zincir, yükseklik, yarıçap
+export const BRIDGE = { every: 19, free: 9, angle: 0.62 }; // açılır köprü: çevrim, açık kaldığı süre, kalkma açısı
 const GROUND = 1, TRUCK = 2, CARGO = 4, PROP = 8, ALL = 0xffff;
 const groups = (m, f) => ((m << 16) | f) >>> 0;
 
@@ -18,6 +20,7 @@ export const CFG = {
   leanOn: 0.04, leanOff: 0.02,    // "tıs" sesi için yatma açısı (radyan)
   squeal: 4.2,                   // lastik sesi için savrulma ivmesi (m/sn²)
   pit: 0.27, pitSpeed: 12.5,     // çukur derinliği (m); yalnızca bu hızın üstünde hasar verir (m/sn)
+  ice: 0.24,                     // buzda tutuşun ne kadarı kalır
   hitSpeed: 1.5, hitRange: 5,    // bu hızdan sert çarpma hasar verir; aralık büyüdükçe TIR dayanıklı olur
   landSpeed: 5.5, landRange: 4.5, // yüksekten sert düşüş
 };
@@ -88,6 +91,7 @@ export class Sim {
     this.time = 0; this.clock = 0; this.run = 0; this.started = false;
     this.steer = 0; this.speed = 0; this.skid = 0; this.hold = 0; this.flip = 0; this.short = 0;
     this.result = null; this.damage = 0; this.inside = 0; this.glass = []; this.loosen = [];
+    this.lifts = []; this.movers = []; this.gust = 0;
     this.buildTrack();
     this.buildTrain();
     this.buildTruck();
@@ -101,11 +105,13 @@ export class Sim {
   }
   buildTrack() {
     const w = this.world, g = groups(GROUND, ALL);
+    this.iceOn = new Set();
     for (const r of this.track.ribbons) {
       const m = ribbonMesh(r.pts);
-      w.createCollider(RAPIER.ColliderDesc.trimesh(m.v, new Uint32Array([...m.top, ...m.side]), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
-        .setFriction(0.9).setCollisionGroups(g));
+      const c = w.createCollider(RAPIER.ColliderDesc.trimesh(m.v, new Uint32Array([...m.top, ...m.side]), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+        .setFriction(0.9).setCollisionGroups(g)); if (r.ice) this.iceOn.add(c.handle);
     }
+    for (const l of this.track.lamps) w.createCollider(RAPIER.ColliderDesc.cylinder(2.5, 0.1).setTranslation(l.x, l.y + 2.5, l.z).setCollisionGroups(groups(PROP, ALL)));
     for (const L of this.track.lots) if (!L.bare) for (const s of [-1, 1]) { // alan kenarındaki parmaklık
       const x = s * (L.w / 2 + 0.1); w.createCollider(RAPIER.ColliderDesc.cuboid(0.06, 0.5, L.len / 2).setTranslation(L.x - Math.cos(L.yaw) * x, L.y + 0.5, L.z + Math.sin(L.yaw) * x).setRotation(yawQ(L.yaw)).setFriction(0.3).setCollisionGroups(g));
     }
@@ -142,10 +148,14 @@ export class Sim {
         this.track_item('seesaw', b, { len: half * 2, w: o.w, th, h: o.h });
       } else if (o.kind === 'lift') {
         const b = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(o.x, o.y, o.z).setRotation(yawQ(o.yaw)));
-        const c = w.createCollider(RAPIER.ColliderDesc.cuboid(o.w / 2, 0.2, o.len / 2).setTranslation(0, -0.2, 0).setFriction(0.9)
+        const c = w.createCollider((o.r ? RAPIER.ColliderDesc.cylinder(0.2, o.r) : RAPIER.ColliderDesc.cuboid(o.w / 2, 0.2, o.len / 2)).setTranslation(0, -0.2, 0).setFriction(0.9)
           .setCollisionGroups(groups(GROUND, ALL & ~GROUND)), b);
-        this.lift = { b, c, o, t: 0, wait: 0, up: false };
-        this.track_item('lift', b, { len: o.len, w: o.w, dh: o.dh });
+        this.lifts.push({ b, c, o, t: 0, wait: 0, up: false });
+        this.track_item('lift', b, { len: o.len, w: o.w, dh: o.dh, r: o.r, go: o.go });
+      } else if (o.kind === 'gulle' || o.kind === 'kapak' || o.kind === 'besik') {
+        const b = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(o.x, o.y, o.z).setRotation(yawQ(o.yaw)));
+        const d = o.kind === 'gulle' ? RAPIER.ColliderDesc.ball(HAMMER.r).setCollisionGroups(groups(PROP, TRUCK | CARGO)) : RAPIER.ColliderDesc.cuboid(o.w / 2, 0.2, o.len / 2).setTranslation(0, -0.2, o.kind === 'kapak' ? o.len / 2 : 0).setFriction(0.9).setCollisionGroups(groups(GROUND, ALL & ~GROUND));
+        w.createCollider(d, b); this.movers.push({ b, o }); this.track_item(o.kind, b, { len: o.len, w: o.w, pivot: o });
       }
     }
   }
@@ -292,7 +302,7 @@ export class Sim {
         const want = -(vf + dot(gdt, f)) * this.effMass(un, q, com, p, f) * share, cap = c.brake * brake * DT / inContact;
         jf = clamp(want, -cap, cap);
       } else if (w.driven) jf = engine * DT / driven;
-      const cap = c.grip * (brake > 0.2 ? c.brakeGrip : 1) * jn, mag = Math.hypot(js, jf);
+      const cap = c.grip * (this.iceOn.has(w.ground) ? c.ice : brake > 0.2 ? c.brakeGrip : 1) * jn, mag = Math.hypot(js, jf);
       if (mag > cap) { const k = cap / mag; js *= k; jf *= k; w.slip = 1 - k; }
       push(add(mul(s, js), mul(f, jf)));
       w.w0 = vf / c.wheelR; w.spin += w.w0 * DT;
@@ -378,17 +388,45 @@ export class Sim {
     this.track_item('wheel', b);
     this.events.push({ type: 'wheel' });
   }
-  stepLift() {
-    const l = this.lift; if (!l) return;
+  // O an çalışan taşıyıcı (asansör, feribot, döner tabla)
+  get lift() { return this.lifts.find(l => l.wait > 0 || l.t > 0) || this.lifts[0]; }
+  // Geçidin kapanmasına kalan süre; kapalıyken 0
+  gateIn(i) { const g = this.track.gates[i], C = g.kind === 'gulle' ? HAMMER : BRIDGE, t = (this.run + g.phase) % C.every; return Math.max(0, C.free - t); }
+  stepMovers() {
+    this.lifts.forEach(l => this.stepLift(l)); let bell = false; const p = this.truck.translation();
+    for (const { b, o } of this.movers) {
+      const q = yawQ(o.yaw);
+      if (o.kind === 'gulle') { // her çevrimde bir kez öbür yana savrulur, aralarda vincin yanında bekler
+        const u = this.run + o.phase, n = Math.floor(u / HAMMER.every), t = u % HAMMER.every - HAMMER.free, k = clamp(t / (HAMMER.every - HAMMER.free), 0, 1), a = (n & 1 ? -1 : 1) * Math.cos(k * Math.PI) * HAMMER.angle;
+        b.setNextKinematicTranslation(add(o, rot(q, V(Math.sin(a) * HAMMER.len, HAMMER.top - Math.cos(a) * HAMMER.len, 0))));
+        if (k > 0 && !o.whoosh) { o.whoosh = true; if (Math.hypot(p.x - o.x, p.z - o.z) < 45) this.events.push({ type: 'whoosh' }); } else if (!k) o.whoosh = false;
+      } else if (o.kind === 'kapak') {
+        const t = (this.run + o.phase) % BRIDGE.every, s = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, a = BRIDGE.angle * s((t - BRIDGE.free) / 2.4) * (1 - s((t - BRIDGE.every + 2.4) / 2.4));
+        b.setNextKinematicRotation(mulQ(q, axisQ(1, 0, 0, -a))); if ((t > BRIDGE.free - 2.5 && t < BRIDGE.every - 2) && Math.hypot(p.x - o.x, p.z - o.z) < 40) bell = true;
+      } else b.setNextKinematicRotation(mulQ(q, axisQ(0, 0, 1, o.deg * Math.PI / 180 * Math.sin(this.run * 2 * Math.PI / o.every))));
+    }
+    if (this.movers.length) { this.bridgeBell = bell; if (bell && this.clock > (this.bellT || 0)) { this.bellT = this.clock + 0.5; this.events.push({ type: 'bell' }); } }
+    this.blow();
+  }
+  // Yandan esen sert rüzgâr: önce uyarır, sonra bir süre iter
+  blow() {
+    const W = this.level.wind; if (!W) return; const n = Math.floor(this.run / W.every), t = this.run % W.every - (W.every - W.dur), dir = (n * 7 + 3) % 5 < 2 ? -1 : 1;
+    this.gustDir = t > -1.6 ? dir : 0; const was = this.gust; this.gust = t > 0 ? dir * Math.sin(Math.PI * t / W.dur) ** 0.6 : 0; if (this.gust && !was) this.events.push({ type: 'wind', v: W.dur });
+    if (!this.gust) return;
+    const push = (b, f, h) => { const q = b.rotation(), r = rot(q, V(-1, 0, 0)), p = add(b.translation(), V(0, h, 0)); b.applyImpulseAtPoint(mul(norm(V(r.x, 0, r.z)), f * this.gust * DT), p, true); };
+    for (const u of this.units) push(u.b, u.name === 'tractor' ? W.f * 0.6 : W.f, u.name === 'tractor' ? 1.2 : 1.5);
+  }
+  stepLift(l) {
     const g = this.wheels.filter(w => !w.lost), on = g.filter(w => w.ground === l.c.handle).length;
     const inside = on === g.length, near = on > 0;
     if (inside && Math.abs(this.speed) < 0.4 && !l.up) l.wait += DT; else if (!l.up) l.wait = 0;
     if (l.wait > 0.5) l.up = true;
     if (l.up && !near) { l.up = false; l.wait = 0; }
-    l.t = clamp(l.t + (l.up ? DT : -DT) / 5, 0, 1);
+    l.t = clamp(l.t + (l.up ? DT : -DT) / l.o.time, 0, 1);
     const k = l.t * l.t * (3 - 2 * l.t);
     l.moving = l.t > 0 && l.t < 1;
-    l.b.setNextKinematicTranslation(V(l.o.x, l.o.y + l.o.dh * k, l.o.z));
+    const go = (l.o.go || 0) * k; l.b.setNextKinematicTranslation(V(l.o.x + Math.sin(l.o.yaw) * go, l.o.y + l.o.dh * k, l.o.z + Math.cos(l.o.yaw) * go));
+    if (l.o.spin) l.b.setNextKinematicRotation(yawQ(l.o.yaw + l.o.spin * k));
   }
 
   step(input) {
@@ -398,7 +436,7 @@ export class Sim {
     if (this.started) this.run += DT;
     if (this.started && !this.result) this.time += DT;
     this.drive(input);
-    this.stepLift(); this.stepTrain();
+    this.stepMovers(); this.stepTrain();
     const before = this.units.map(u => u.b.linvel()), cb = this.cargo.map(c => c.body.linvel());
     this.world.step();
     this.units.forEach((u, i) => { const dv = len(sub(u.b.linvel(), add(before[i], V(0, -G * DT, 0)))); if (dv > 0.12) this.crash(u, dv, dot(before[i], u.fwd)); });

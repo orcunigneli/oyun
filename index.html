@@ -7,6 +7,9 @@
 <meta name="description" content="Yükü düşürmeden, TIR'ı devirmeden engelleri geç ve park et.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><g transform='rotate(-14 16 16)'><path fill='%232a9d9a' d='M2 9h17v12H2z'/><path fill='%23ffb928' d='M20 12h6l4 5v4H20z'/><circle cx='8' cy='23' r='3.5' fill='%232c2b3a'/><circle cx='24' cy='23' r='3.5' fill='%232c2b3a'/></g></svg>">
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#1f7f80">
 <script type="module" src="src/main.js"></script>
 </head>
 <body data-state="load">
@@ -33,6 +36,8 @@
   <button data-t="horn" class="horn">Korna</button>
   <div class="pad right"><button data-t="brake">Fren<br>Geri</button><button data-t="gas">Gaz</button></div>
 </div>
+
+<p id="turn">Telefonu yan çevir, yol daha iyi görünür.</p>
 
 <section id="end" class="win"><h2 id="endT"></h2><div id="endS" class="stars"></div><ul id="endD"></ul><ol id="endB" class="board"></ol><div class="row"><button id="next">Sonraki bölüm</button><button id="again">Tekrar dene</button><button id="share">Paylaş</button><button id="toMenu" class="link">Bölümler</button></div></section>
 <section id="pause"><h2>Mola</h2><div class="row"><button id="resume">Devam et</button><button id="pAgain">Baştan başla</button><button id="pMenu" class="link">Bölümler</button></div></section>
