@@ -1,7 +1,7 @@
 // Sıralama: önce en çok yük, eşitlikte en kısa süre. SKOR_URL boşsa yalnızca bu bilgisayarda tutulur.
 import { SKOR_URL } from './config.js';
 
-const SURUM = 'v1'; // yollar değişip eski süreler anlamsız kalırsa artır
+const SURUM = 'v2'; // yollar değişip eski süreler anlamsız kalırsa artır
 const LOCAL = 'devirme.skor.' + SURUM, NAME = 'devirme.isim', IDS = 'devirme.kimlik';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const url = SKOR_URL.trim().replace(/\/+$/, ''), key = i => 'b' + (i + 1);

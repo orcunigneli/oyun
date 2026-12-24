@@ -123,6 +123,10 @@ export class Audio {
       this.burst('bandpass', (e.kind === 'brick' ? 1500 : 700) * r, 1.2, k * 0.8, 0.07);
     }
     else if (e.type === 'land') { this.tone(78 * r, 0.3, v, 'sine', 0, 36); this.burst('lowpass', 420, 0.7, v * 0.9, 0.18); this.burst('bandpass', 2300, 2, v * 0.18, 0.14, 0.03); }
+    else if (e.type === 'glass') { // cam: sert çatlama, sonra yere dökülen parçalar
+      this.burst('highpass', 3200, 0.6, 0.9, 0.16); this.burst('bandpass', 1500, 0.8, 0.6, 0.1);
+      for (let i = 0; i < 26; i++) { const a = 0.02 + Math.random() ** 1.6 * 0.9; this.tone(2200 + Math.random() * 4800, 0.05 + Math.random() * 0.16, 0.05 * (1.1 - a), 'sine', a); if (i % 3 === 0) this.burst('highpass', 4500, 1, 0.22 * (1.1 - a), 0.05, a); }
+    }
     else if (e.type === 'wheel') { this.crash(0.8); this.burst('highpass', 2500, 0.5, 0.5, 0.7); }
     else if (e.type === 'hiss') this.air(0.14 + 0.14 * v7, 0.85 + 0.3 * v7, 4600 * r, 0.6); // yana yatınca: "tısss"
     else if (e.type === 'air') this.air(0.3 + 0.14 * v7, 0.62, 5600 * r, 0.42, 0.005); // havalı fren: keskin başlayan "tşşş"

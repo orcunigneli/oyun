@@ -7,7 +7,7 @@ import * as skor from './scores.js';
 const $ = s => document.querySelector(s);
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 // Yollar değiştiğinde yıldızlar kalır, en iyi süreler yeniden başlar
-const saves = read('devirme.kayit7', null) || Object.fromEntries(Object.entries(read('devirme.kayit6', null) || read('devirme.kayit5', {})).map(([k, v]) => [k, { stars: v.stars }]));
+const saves = read('devirme.kayit8', null) || Object.fromEntries(Object.entries(read('devirme.kayit7', null) || read('devirme.kayit6', null) || read('devirme.kayit5', {})).map(([k, v]) => [k, { stars: v.stars }]));
 const garage = { owned: [0], paint: 0, ...read('devirme.garaj', {}) }, stars = () => LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0);
 const audio = new Audio();
 let view, sim, cur = 0, state = 'load', acc = 0, last = 0, doneAt = 0;
@@ -46,11 +46,11 @@ function result() {
   $('#end').className = r.win ? 'win' : 'fail';
   $('#endT').textContent = r.win ? (r.stars === 3 ? 'Kusursuz park!' : 'Teslim edildi!') : r.why;
   $('#endS').innerHTML = r.win ? starRow(r.stars) : '';
-  $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full ? 'ok' : ''}">Yük ${r.cargo} / ${r.total}</li><li class="${r.lost ? '' : 'ok'}">Hasar %${Math.round(r.damage * 100)} (en çok %30)</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Poster') ? 'Posterli tabelalara dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
+  $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full ? 'ok' : ''}">Yük ${r.cargo} / ${r.total}</li><li class="${r.lost ? '' : 'ok'}">Hasar %${Math.round(r.damage * 100)} (en çok %30)</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Cam') ? 'Cam arabalarına dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
   $('#endB').innerHTML = ''; if (r.win) { const i = cur; skor.submit(i, r).then(me => skor.board(i)).then(b => { if (cur === i && state === 'end') { fillBoard($('#endB'), b.list, 5); best[i] = b.list[0]; } }); }
   $('#share').hidden = !r.win; $('#share').textContent = 'Paylaş';
   $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
-  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; write('devirme.kayit7', saves); }
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; write('devirme.kayit8', saves); }
 }
 function input() {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
@@ -72,6 +72,7 @@ function advance(dt) {
     if (state === 'menu' || state === 'load') continue; audio.event(e);
     if (e.type === 'crash' || e.type === 'land') { const v = e.v / 7; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); }
     if (e.type === 'crash' && e.v > 2) { view.burst(e.p, 0xffc93c, 6, 4); view.burst(e.p, 0x8d8790, 7, 3); }
+    if (e.type === 'glass') view.shatter(e.it);
     if (e.type === 'splash') view.burst({ x: e.p.x, y: e.p.y + 1, z: e.p.z }, 0xe8fffb, 26, 8);
     if (e.type === 'win') for (const c of [0xffb928, 0xe5483d, 0x2a9d9a, 0xfffaf0]) view.burst({ x: p.x, y: p.y + 3, z: p.z }, c, 14, 8);
   }
@@ -100,11 +101,13 @@ const camera = () => { view.mode = (view.mode + 1) % 3; view.orbit.yaw = view.or
 const labels = () => { $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı'; };
 const sound = () => { audio.start(); audio.toggle(); labels(); tune(); };
 // Menü müziği: oyunun kendi müziği ya da oyuncunun bilgisayarından seçtiği şarkı
-let tuneIs = localStorage.getItem('devirme.muzik3') || 'saz', ownSong = null;
+let tuneIs = localStorage.getItem('devirme.muzik3') || 'saz', ownSong = null, siteSong = null;
 function tune() {
-  audio.musOn = tuneIs !== 'yok'; audio.setSong(tuneIs === 'dosya' ? ownSong : null); audio.music(state === 'menu' && !document.hidden);
+  audio.musOn = tuneIs !== 'yok'; audio.setSong(tuneIs === 'dosya' ? ownSong : tuneIs === 'sarki' ? siteSong : null); audio.music(state === 'menu' && !document.hidden);
   $('#tune').value = tuneIs; $('#mp3').textContent = ownSong ? 'Şarkıyı değiştir' : 'MP3 ekle';
 }
+// Oyun klasöründe menu.mp3 varsa menüde herkese o çalar; oyuncu isterse değiştirir
+fetch('menu.mp3').then(r => r.ok && /audio|octet/.test(r.headers.get('content-type') || '') ? r.blob() : null).then(b => { if (!b) return; siteSong = b; $('#tune').prepend(new Option('Menü şarkısı', 'sarki')); if (!localStorage.getItem('devirme.muzik3')) tuneIs = 'sarki'; tune(); }).catch(() => {});
 // Seçilen şarkı yalnızca bu tarayıcıda saklanır
 const store = (mode, f) => new Promise((ok, no) => { const q = indexedDB.open('devirme', 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onerror = () => no(q.error); q.onsuccess = () => { const x = f(q.result.transaction('s', mode).objectStore('s')); x.onsuccess = () => ok(x.result); x.onerror = () => no(x.error); }; });
 const pick = v => { tuneIs = v; localStorage.setItem('devirme.muzik3', v); if (v !== 'yok' && !audio.on) { audio.toggle(); labels(); } tune(); };

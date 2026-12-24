@@ -49,7 +49,7 @@ export function makeBot(sim, limit) {
   };
 }
 // Bölüm başına hız sınırları (m/sn)
-export const LIMITS = [6, 5, 6, 5, 4, 6, 4, 5, 14, 6, 5, 5, 5, 6, 6, 5];
+export const LIMITS = [6, 5, 6, 5, 3.6, 6, 4, 5, 14, 6, 5, 5, 5, 6, 6, 5];
 
 export function play(k, v = false, limit = LIMITS[k]) {
   const sim = new Sim(LEVELS[k]), bot = makeBot(sim, limit);

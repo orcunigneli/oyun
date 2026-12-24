@@ -87,7 +87,7 @@ export class Sim {
     this.events = [];  // ses ve efektler için
     this.time = 0; this.clock = 0; this.started = false;
     this.steer = 0; this.speed = 0; this.skid = 0; this.hold = 0; this.flip = 0; this.short = 0;
-    this.result = null; this.damage = 0; this.inside = 0; this.posters = []; this.loosen = [];
+    this.result = null; this.damage = 0; this.inside = 0; this.glass = []; this.loosen = [];
     this.buildTrack();
     this.buildTrain();
     this.buildTruck();
@@ -112,10 +112,9 @@ export class Sim {
       else if (o.kind === 'barrier') for (const i of [-1, 0, 1]) this.loose('plank', o, [1.3, 0.8, 0.5], [i * 1.33, 0.41, 0], 90, { alt: i & 1 });
       else if (o.kind === 'wall') for (let r = 0, n = o.n || 4; r < 4; r++) for (let i = 0; i < n - (r & 1); i++)
         this.loose('brick', o, [0.98, 0.5, 0.45], [i - (n - 1) / 2 + (r & 1) * 0.5, 0.251 + r * 0.501, 0], 70, { alt: (i + r) & 1 });
-      else if (o.kind === 'poster') {
-        const it = this.loose('poster', o, [2.3, 2.5, 0.12], [0, 2.05, 0], 40, { look: this.posters.length, shift: this.level.name.length });
-        w.createCollider(RAPIER.ColliderDesc.cuboid(1.1, 0.06, 0.6).setTranslation(0, -1.98, 0).setMass(120).setCollisionGroups(groups(PROP, ALL)), it.body);
-        this.posters.push(it);
+      else if (o.kind === 'cam') { // taşıma arabasındaki camlar: aşağıda geniş, yukarıda dar
+        const it = this.loose('cam', o, [2.3, 2.1, 1], [0, 1.06, 0], 160, {}, RAPIER.ColliderDesc.convexHull(new Float32Array([-1, 1].flatMap(x => [[-1.05, 0.5], [-0.6, 0.5], [1.05, 0.2]].flatMap(([y, z]) => [x * 1.15, y, z, x * 1.15, y, -z])))));
+        this.glass.push(it);
       }
       else if (o.kind === 'bump') {
         const c = w.createCollider(RAPIER.ColliderDesc.cylinder(o.half || 2.65, 0.7).setTranslation(o.x, o.y - 0.43, o.z)
@@ -162,10 +161,10 @@ export class Sim {
     if (this.alarm && this.clock > (this.bellT || 0)) { this.bellT = this.clock + 0.45; if (Math.hypot(this.truck.translation().x - k.x, this.truck.translation().z - k.z) < 60) this.events.push({ type: 'bell' }); }
     if (!this.result) for (const c of cars) if (c.on) this.world.contactPairsWith(c.c, o => { if ((o.collisionGroups() >>> 16) === TRUCK && !this.result) this.world.contactPair(c.c, o, m => { if (m.numSolverContacts() > 0 && !this.result) { this.events.push({ type: 'crash', v: 9, p: c.b.translation() }); this.finish({ win: false, why: 'Trene çarptın!' }); } }); });
   }
-  loose(kind, o, size, off, mass, data) {
+  loose(kind, o, size, off, mass, data, shape = RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2)) {
     const q = yawQ(o.yaw), p = add(o, rot(q, V(...off)));
     const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setSleeping(true));
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setMass(mass).setFriction(0.6).setCollisionGroups(groups(PROP, ALL)), b);
+    this.world.createCollider(shape.setMass(mass).setFriction(0.6).setCollisionGroups(groups(PROP, ALL)), b);
     const it = this.track_item(kind, b, { size, v: 0, home: p, ...data });
     this.loosen.push(it);
     return it;
@@ -432,14 +431,13 @@ export class Sim {
       return this.finish({ win: true, stars: 1 + (full && !lost ? 1 : 0) + (this.time <= this.level.par ? 1 : 0), full, lost, fast: this.time <= this.level.par });
     }
     if (pos.y < WATER + 0.5) { this.events.push({ type: 'splash', p: pos }); return this.finish({ win: false, why: 'TIR suya düştü' }); }
-    for (const it of this.posters) {
+    for (const it of this.glass) {
       const o = it.body.translation(), moved = len(sub(o, it.home)) > 0.12;
       if (this.units.some(u => len(sub(u.b.translation(), o)) < 12 && u.cols.some(c => {
         let hit = false;
         this.world.contactPairsWith(c, x => { if (x.parent()?.handle === it.body.handle) { hit = hit || moved; this.world.contactPair(c, x, m => { hit = hit || m.numSolverContacts() > 0; }); } });
         return hit;
-      })))
-        return this.finish({ win: false, why: 'Postere çarptın!' });
+      }))) { it.broken = true; this.events.push({ type: 'glass', it }); return this.finish({ win: false, why: 'Camı kırdın!' }); }
     }
     this.flip = this.units.some(u => u.up.y < 0.35) && len(this.truck.linvel()) < 2 ? this.flip + DT : 0;
     if (this.flip > 1.2) return this.finish({ win: false, why: 'TIR devrildi' });

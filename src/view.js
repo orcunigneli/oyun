@@ -125,44 +125,24 @@ function bumperModel() {
   const g = new THREE.Group(); g.add(box(2.5, 0.36, 0.3, C.metal, 0, 0, 0, 0.08), box(0.62, 0.17, 0.03, C.white, 0, 0, 0.16, 0));
   for (const s of [-1, 1]) g.add(box(0.3, 0.14, 0.04, 0xfff3c4, s * 0.8, 0, 0.15, 0.02)); return g;
 }
-// Tabelalardaki kadın posterleri: elle çizilmiş, renkli afişler
-const LOOKS = [
-  { bg: ['#f7b733', '#e5483d'], hair: '#3a2230', skin: '#f0b48c', dress: '#1f7f80', text: 'YAZ KONSERİ', shades: true },
-  { bg: ['#7fd1c7', '#1f7f80'], hair: '#b4482a', skin: '#f6cba6', dress: '#ffb928', text: 'LEYLA KAHVE', hat: '#fff6e4' },
-  { bg: ['#f3a6b5', '#7a3e74'], hair: '#1f1a2b', skin: '#c98a62', dress: '#fff6e4', text: 'MODA HAFTASI', flower: '#e5483d' },
-];
-function posterTexture(i) {
-  const k = LOOKS[i % LOOKS.length];
-  return labelTexture((c, W, H) => {
-    const e = (x, y, a, b, col, r = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, r, 0, 7); c.fill(); };
-    const path = (col, f) => { c.fillStyle = col; c.beginPath(); f(); c.fill(); };
-    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, k.bg[0]); g.addColorStop(1, k.bg[1]); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    c.save(); c.translate(256, 225); c.globalAlpha = 0.22; c.fillStyle = '#fff';
-    for (let a = 0; a < 16; a += 2) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 520, a * Math.PI / 8, (a + 1) * Math.PI / 8); c.fill(); } c.restore();
-    // arkadaki saç
-    path(k.hair, () => { c.moveTo(256, 78); c.bezierCurveTo(120, 78, 118, 210, 128, 300); c.bezierCurveTo(134, 370, 96, 400, 120, 440); c.lineTo(392, 440); c.bezierCurveTo(416, 400, 378, 370, 384, 300); c.bezierCurveTo(394, 210, 392, 78, 256, 78); });
-    // boyun, omuz, elbise
-    path(k.skin, () => { c.moveTo(218, 300); c.lineTo(214, 372); c.lineTo(298, 372); c.lineTo(294, 300); });
-    path(k.dress, () => { c.moveTo(60, 500); c.bezierCurveTo(76, 398, 160, 376, 212, 362); c.quadraticCurveTo(256, 398, 300, 362); c.bezierCurveTo(352, 376, 436, 398, 452, 500); });
-    // yüz
-    path(k.skin, () => { c.moveTo(176, 190); c.bezierCurveTo(170, 290, 214, 338, 256, 338); c.bezierCurveTo(298, 338, 342, 290, 336, 190); c.bezierCurveTo(332, 110, 180, 110, 176, 190); });
-    // perçem
-    path(k.hair, () => { c.moveTo(168, 232); c.bezierCurveTo(160, 120, 220, 92, 270, 98); c.bezierCurveTo(344, 104, 352, 170, 344, 236); c.bezierCurveTo(334, 190, 318, 164, 286, 146); c.bezierCurveTo(250, 178, 190, 180, 168, 232); });
-    if (k.shades) { e(216, 222, 35, 28, '#22202e'); e(296, 222, 35, 28, '#22202e'); c.fillStyle = '#22202e'; c.fillRect(240, 212, 32, 9); e(205, 213, 10, 6, '#ffffff88', -0.5); e(285, 213, 10, 6, '#ffffff88', -0.5); }
-    else for (const s of [-1, 1]) {
-      const x = 256 + s * 38; e(x, 222, 19, 12, '#fff'); e(x, 222, 10, 11, '#4a2f22'); e(x - 3, 218, 3, 3, '#fff');
-      c.strokeStyle = '#2a1c22'; c.lineCap = 'round'; c.lineWidth = 6; c.beginPath(); c.arc(x, 232, 23, Math.PI * 1.17, Math.PI * 1.83); c.stroke(); c.lineWidth = 5; c.strokeStyle = k.hair; c.beginPath(); c.arc(x, 222, 32, Math.PI * 1.25, Math.PI * 1.75); c.stroke();
-    }
-    c.strokeStyle = '#00000030'; c.lineWidth = 4; c.beginPath(); c.moveTo(258, 236); c.quadraticCurveTo(268, 262, 250, 264); c.stroke();
-    e(204, 268, 17, 10, '#ff6b5a44'); e(308, 268, 17, 10, '#ff6b5a44');
-    path('#c9283a', () => { c.moveTo(226, 290); c.quadraticCurveTo(244, 278, 256, 285); c.quadraticCurveTo(268, 278, 286, 290); c.quadraticCurveTo(256, 318, 226, 290); });
-    c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.moveTo(236, 292); c.quadraticCurveTo(256, 299, 276, 292); c.stroke();
-    e(172, 268, 8, 13, '#ffd35a'); e(340, 268, 8, 13, '#ffd35a');
-    if (k.hat) { e(256, 128, 170, 34, k.hat, -0.06); path(k.hat, () => { c.moveTo(168, 128); c.bezierCurveTo(172, 30, 340, 26, 346, 118); }); c.strokeStyle = k.dress; c.lineWidth = 17; c.beginPath(); c.moveTo(168, 114); c.quadraticCurveTo(256, 132, 345, 104); c.stroke(); }
-    if (k.flower) { for (let a = 0; a < 6; a++) e(334 + Math.cos(a * 1.047) * 20, 152 + Math.sin(a * 1.047) * 20, 17, 17, k.flower); e(334, 152, 12, 12, '#ffd35a'); }
-    c.fillStyle = '#2c2b3a'; c.fillRect(0, 462, W, 98); c.fillStyle = '#fff6e4'; c.textAlign = 'center'; c.font = '900 58px "Trebuchet MS", sans-serif'; c.fillText(k.text, 256, 531, 470);
-    c.strokeStyle = '#fff6e4'; c.lineWidth = 16; c.strokeRect(8, 8, W - 16, H - 16);
-  }, 512, 560);
+// Cam taşıma arabası: mavi demir iskelet, ahşap takozlar, iki yana yaslanmış cam plakalar
+const PANE = { transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0.25, depthWrite: false };
+function glassCart(glass) {
+  const g = new THREE.Group(), blue = 0x1f5fc4;
+  for (const z of [-0.44, 0.44]) g.add(box(2.24, 0.1, 0.1, blue, 0, -0.76, z, 0));
+  for (const x of [-1.05, -0.35, 0.35, 1.05]) g.add(box(0.09, 0.09, 0.95, blue, x, -0.76, 0, 0));
+  for (const x of [-0.7, 0, 0.7]) g.add(box(0.12, 0.07, 0.9, C.wood2, x, -0.69, 0, 0));
+  for (const x of [-0.95, 0.95]) for (const s of [-1, 1]) {
+    const u = box(0.08, 1.75, 0.08, blue, x, 0.1, s * 0.13, 0); u.rotation.x = -s * 0.12; g.add(u);
+    const w = cyl(0.13, 0.07, C.red, x, -0.92, s * 0.44, 14); w.rotation.z = Math.PI / 2; g.add(w, box(0.12, 0.08, 0.12, C.metal, x, -0.8, s * 0.44, 0));
+  }
+  g.add(box(2, 0.08, 0.08, blue, 0, 0.93, 0, 0));
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { // camlar ve koyu yeşil kenarları
+    const q = new THREE.Group(), w = 2.1 - i * 0.16, h = 1.55 - i * 0.2; q.position.set((i - 1) * 0.05, -0.64 + h / 2, s * (0.24 + i * 0.075)); q.rotation.x = -s * 0.12;
+    const pane = box(w, h, 0.025, 0xa5e6d6, 0, 0, 0, 0, PANE); pane.castShadow = i === 0; q.add(pane);
+    q.add(box(w, 0.035, 0.035, 0x1f7f66, 0, h / 2, 0, 0)); for (const x of [-1, 1]) q.add(box(0.035, h, 0.035, 0x1f7f66, x * w / 2, 0, 0, 0)); glass.add(q);
+  }
+  return g;
 }
 let BRICK;
 function propModel(it) {
@@ -170,11 +150,8 @@ function propModel(it) {
   if (it.kind === 'brick') { BRICK ??= new THREE.RoundedBoxGeometry(w - 0.03, h - 0.03, d, 1, 0.04); g.add(mesh(BRICK, mat(it.alt ? 0xb5473a : 0xc9604c))); }
   else if (it.kind === 'plank') { g.add(box(w - 0.02, h, d, it.alt ? C.white : C.red, 0, 0, 0, 0.05)); g.add(box(w * 0.3, h + 0.01, d + 0.01, it.alt ? C.red : C.white, 0, 0, 0, 0)); }
   else if (it.kind === 'bumper') g.add(bumperModel());
-  else {
-    const t = new THREE.MeshStandardMaterial({ map: posterTexture(it.look + it.shift), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.4 }), f = new THREE.PlaneGeometry(w - 0.1, h - 0.1); t.emissiveMap = t.map;
-    g.add(box(w, h, d, C.dark, 0, 0, 0, 0.03)); for (const s of [0, Math.PI]) { const p = mesh(f, t, 0, 0, s ? -d / 2 - 0.01 : d / 2 + 0.01, false); p.rotation.y = s; g.add(p); }
-    for (const x of [-0.8, 0.8]) g.add(box(0.12, 0.9, 0.12, C.metal, x, -h / 2 - 0.36, 0, 0.02), box(0.24, 0.1, 1.2, C.dark, x, -1.98, 0, 0.02));
-  }
+  else if (it.kind === 'cam') { const panes = new THREE.Group(), cart = glassCart(panes), all = new THREE.Group();
+    for (const q of panes.children) { q.updateMatrix(); for (const m of q.children) { m.updateMatrix(); m.applyMatrix4(q.matrix); } } all.add(...panes.children.flatMap(q => [...q.children])); g.add(bake(cart), bake(all)); g.userData.panes = all; }
   return g;
 }
 function cargoModel(kind) {
@@ -431,7 +408,7 @@ export class View {
       m = bake(unitModel(it.kind, this.lights, PAINTS[this.paint || 0])); it.unit.model = m;
       if (it.kind === 'tractor') { this.truck = m; this.wheels = new Map(); }
       for (const w of this.sim.wheels) if (w.unit === it.unit) { const s = new THREE.Group(); s.add(bake(wheelModel())); m.add(s); this.wheels.set(w, s); }
-    } else if (it.size) m = it.kind === 'poster' || it.kind === 'brick' ? propModel(it) : bake(propModel(it));
+    } else if (it.size) m = it.kind === 'cam' || it.kind === 'brick' ? propModel(it) : bake(propModel(it));
     else if (it.cargo) m = bake(cargoModel(it.kind));
     else if (it.kind === 'car') { m = new THREE.Group(); const f = it.first; m.add(box(2.6, 2.3, 9, f ? C.red : [C.teal, 0x2b4c9b][this.models.size & 1], 0, 0.1, 0, 0.12), box(2.3, 0.7, 8.6, C.dark, 0, -1.35, 0, 0), box(2.64, 0.3, 9.02, C.white, 0, -0.55, 0, 0.05)); if (f) m.add(box(2.1, 0.8, 0.1, C.glass, 0, 0.6, 4.5, 0), box(1.6, 0.25, 0.1, 0xfff3c4, 0, -0.75, 4.55, 0, { emissive: 0xfff0c0, emissiveIntensity: 2 })); bake(m); }
     else if (it.kind === 'cone') m = bake(coneModel());
@@ -461,9 +438,11 @@ export class View {
     const pin = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.6, 4), new THREE.MeshStandardMaterial({ color: C.green, emissive: C.green, emissiveIntensity: 0.4 })); pin.rotation.x = Math.PI; p.add(pin); this.pin = pin;
     g.add(p);
   }
-  burst(p, color, n = 10, up = 4) {
+  // Camlar yerinden kalkar, parçalar saçılır
+  shatter(it) { const m = this.models.get(it), p = it.p1; if (!m?.userData.panes) return; m.userData.panes.visible = false; for (const [c, n, up] of [[0xc9f5ea, 34, 5], [0x7fd1bd, 26, 3.5], [0xffffff, 16, 6]]) this.burst({ x: p.x, y: p.y + 0.3, z: p.z }, c, n, up, true); }
+  burst(p, color, n = 10, up = 4, flat = false) {
     for (let i = 0; i < n; i++) {
-      const s = 0.1 + Math.random() * 0.25, m = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), mat(color)); m.position.set(p.x, p.y, p.z); this.level.add(m);
+      const s = 0.1 + Math.random() * 0.25, m = new THREE.Mesh(new THREE.BoxGeometry(s, flat ? 0.03 : s, flat ? s * (0.5 + Math.random()) : s), mat(color)); m.position.set(p.x, p.y, p.z); if (flat) { m.position.x += (Math.random() - 0.5) * 1.4; m.position.y += (Math.random() - 0.5) * 1.4; m.position.z += (Math.random() - 0.5) * 1.4; m.rotation.set(Math.random() * 6, Math.random() * 6, 0); } this.level.add(m);
       this.bits.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 6, up * (0.5 + Math.random()), (Math.random() - 0.5) * 6), t: 1 + Math.random() });
     }
   }

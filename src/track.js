@@ -58,7 +58,8 @@ export class Track {
     return this;
   }
   // deg > 0 sağa, deg < 0 sola
-  turn(deg, r = 18, { dh = 0 } = {}) {
+  // wall: iki yanına beton duvar örer; dorse içeriden kestiği için biraz dıştan alınmalı
+  turn(deg, r = 18, { dh = 0, wall = false, out = wall ? 0.7 : 0 } = {}) {
     const dir = Math.sign(deg), ang = Math.abs(deg) * RAD, y0 = this.y, yaw0 = this.yaw;
     const cen = this.at(dir * r, 0);
     if (!this.current) this.sample();
@@ -69,7 +70,8 @@ export class Track {
       this.x = cen.x + Math.cos(this.yaw) * dir * r;
       this.z = cen.z - Math.sin(this.yaw) * dir * r;
       this.y = y0 + dh * smooth(t);
-      this.sample(); this.mark();
+      this.sample(); if (out) this.way(-dir * out, 0); else this.mark();
+      if (wall && i % 3 === 2) for (const k of [-1, 1]) this.put('beton', k * (this.w / 2 - 0.2), 0, { size: [0.4, 1.3, (r - k * dir * this.w / 2) * ang / n * 3 + 0.1] });
     }
     return this;
   }
@@ -136,7 +138,7 @@ export class Track {
   // Keskin L viraj: yol genişlemeden, tek parça halinde 90 derece kırılır. dir: 1 sağ, -1 sol
   // Dorse içeriden keser; iç taraftaki tekerlekler kısa bir süre boşluğa sarkar.
   // out: deneme sürücüsünün dışarıdan alma payı
-  corner(dir, w = 8, { out = 0.9, r = 6.5 } = {}) {
+  corner(dir, w = 8, { out = 0.8, r = 6.5 } = {}) {
     const keep = this.w, half = w / 2 + 0.05, from = this.path.length;
     this.road(6, { w }); this.move(half); this.yaw -= dir * Math.PI / 4; this.w = w * Math.SQRT2; this.sample();
     this.yaw -= dir * Math.PI / 4; this.w = w; this.move(half); this.sample();
@@ -144,6 +146,8 @@ export class Track {
     const c = r - out, n = 9, o = this.at(0, -half), far = q => Math.hypot(q.x - o.x, q.z - o.z) > c; // c: dönüş merkezinin köşe ortasına uzaklığı
     this.path = this.path.filter((q, i) => i < from - 6 || far(q));
     for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2; this.way(dir * (c - r * Math.sin(a)), -half + c - r * Math.cos(a)); }
+    // Virajın dışında beton duvar: burnu fazla uzatan çarpar
+    for (const [x, z, rot] of [[-dir * (w / 2 + 0.55), -w / 2 + 1.5, 0], [dir * 1.5, -w - 0.6, 90]]) this.put('beton', x, z, { rot, y: -0.8, size: [0.4, 2.1, w + 3.8] });
     const after = this.path.length; this.road(6, { w: keep }); this.path = this.path.filter((q, i) => i < after || far(q));
     return this;
   }
@@ -166,19 +170,47 @@ export class Track {
     this.shift(h); for (let i = x0; i < this.path.length; i++) this.path[i].tight = true;
     return this;
   }
-  // Yılan gibi yol: duvarlar bir sağda (1) bir solda (-1), kalan boşluktan geçilir
-  slalom(sides, { gap = 28, w = 9.6, n = 5, off = n / 2 } = {}) {
-    this.road(10, { w }); const L = 12 + gap * (sides.length - 1) + 22, x0 = this.path.length;
+  // Yılan gibi yol: duvarlar bir sağda (1) bir solda (-1). Karşılarındaki beton kenar geçidi open metreye indirir,
+  // aradaki çapraz betonlar da yanlış açıyla geleni sıkıştırır (TIR 2.5 m geniş)
+  slalom(sides, { gap = 28, w = 9.6, n = 5, open = 3.8, mid = 4.8 } = {}) {
+    this.road(10, { w }); const L = 12 + gap * (sides.length - 1) + 22, x0 = this.path.length, inner = w / 2 - 0.1 - n, off = open / 2 - inner;
     this.road(L); this.path.length = x0;
     const at = i => -L + 12 + i * gap, pts = [[-L, 0], ...sides.map((s, i) => [at(i), -s * off]), [0, 0]];
-    sides.forEach((s, i) => this.put('wall', s * (w / 2 - n / 2 - 0.1), at(i), { n }));
+    sides.forEach((s, i) => {
+      if (i % 2) this.put('beton', s * (inner + n / 2), at(i), { size: [n, 1.5, 0.6] }); else this.put('wall', s * (inner + n / 2), at(i), { n });
+      this.put('beton', s * (inner - open - 0.25), at(i), { size: [0.5, 1.2, 6] });
+      if (!i) return; const lean = Math.atan(3 * off / gap) / RAD * 0.9;
+      for (const k of [-1, 1]) this.put('beton', k * (mid / 2 + 0.25), at(i) - gap / 2 - 5, { size: [0.5, 1.1, 5], rot: sides[i - 1] * lean });
+    });
     for (let z = -L + 2; z <= 0; z += 2) { let k = 0; while (k < pts.length - 2 && z > pts[k + 1][0]) k++; const [a, xa] = pts[k], [b, xb] = pts[k + 1]; this.way(lerp(xa, xb, smooth(Math.min(1, Math.max(0, (z + 5 - a) / (b - a))))), z); }
     return this;
   }
-  // İki poster arasından geçiş; open: aradaki boşluk (TIR 2.5 m geniş)
-  gate(x, z, open = 4.4, rot = 180) { return this.put('poster', x - open / 2 - 1.15, z, { rot }).put('poster', x + open / 2 + 1.15, z, { rot }); }
-  // Park yerinin iki yanına boydan boya poster dizer; half: ortadan postere uzaklık
-  aisle(x, z, half = 2.7, along = [-4.5, 0, 4.5]) { for (const a of along) this.put('poster', x - half, z + a, { rot: -90 }).put('poster', x + half, z + a, { rot: 90 }); return this; }
+  // Tek hamlede dönülmeyen U: gelen yol dar bir alana çıkar. Önce sağa (s: 1) dönüp ileri git, sonra
+  // geri geri karşı uçtaki dar bölmeye gir, oradan ileri çıkıp yandaki yola in. Yön tam tersine döner.
+  uturn(s, { apart: D = 11.5, w = 6.2, bar = 9, out = 24, r = 7.6 } = {}) {
+    const keep = this.w, x0 = this.path.length; this.road(8, { w }); this.end();
+    const x1 = -D - 23, x2 = out + 7, zb = bar / 2 + 0.05, yaw = this.yaw, o = { x: this.x, z: this.z }, home = () => { this.x = o.x; this.z = o.z; this.yaw = yaw; };
+    const arc = (cx, cz, a0, a1) => { const n = 9; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; this.way(s * (cx - r * Math.cos(a)), cz + r * Math.sin(a)); } };
+    const q = this.at(s * x1, zb); this.x = q.x; this.z = q.z; this.yaw = yaw - s * Math.PI / 2; this.lot(x2 - x1, bar, { path: false }).end(); this.lots.at(-1).bare = true; home();
+    // Geliş: dıştan al, sağa dön, alanın ucuna kadar ileri; sonra düz geri
+    const zc = zb + 0.6; this.path = this.path.filter((p, i) => i < x0 || Math.hypot(p.x - o.x, p.z - o.z) > r - zc);
+    arc(r, zc - r, 0, Math.PI / 2); for (let x = r + 2; x < out; x += 2) this.way(s * x, lerp(zc, zb, Math.min(1, (x - r) / 8))); this.way(s * out, zb);
+    this.way(s * (-D - r - 1), zb, true);
+    arc(-D - r, zb - r, Math.PI / 2, Math.PI); // cx - r cos(a): 90 dereceden 180'e, aşağı iner
+    // Çevre betonları
+    const wall = (xa, xb, z) => this.put('beton', s * (xa + xb) / 2, z, { rot: 90, size: [0.5, 1.4, xb - xa] });
+    wall(x1, x2, bar - 0.2); wall(x1, -D - w / 2 - 3.5, 0.35); wall(w / 2 + 3.5, x2, 0.35);
+    this.put('beton', s * (x1 + 0.3), zb, { size: [0.5, 1.4, bar - 1] }).put('beton', s * (x2 - 0.3), zb, { size: [0.5, 1.4, bar - 1] });
+    this.put('arrow', s * 14, zb, { rot: s * 90 }).put('arrow', s * (-D / 2), zb, { rot: -s * 90 });
+    const e = this.at(-s * D, 0); this.x = e.x; this.z = e.z; this.yaw = yaw - Math.PI; this.w = w; const k = this.path.length; this.road(26, { w: keep });
+    this.path.splice(k, Math.max(0, Math.ceil(r - zb) + 1));
+    for (let i = Math.max(0, x0 - 34); i < this.path.length; i++) this.path[i].tight = true;
+    return this;
+  }
+  // İki cam arabası arasından geçiş; open: aradaki boşluk (TIR 2.5 m geniş)
+  gate(x, z, open = 4.4, rot = 180) { return this.put('cam', x - open / 2 - 1.15, z, { rot }).put('cam', x + open / 2 + 1.15, z, { rot }); }
+  // Park yerinin iki yanına boydan boya cam arabası dizer; half: ortadan arabaya uzaklık
+  aisle(x, z, half = 2.7, along = [-4.5, 0, 4.5]) { for (const a of along) this.put('cam', x - half, z + a, { rot: -90 }).put('cam', x + half, z + a, { rot: 90 }); return this; }
   // Yoldaki çukur: x sağ, z ileri, rad yarıçap (m)
   pit(x, z, rad = 0.8) { const p = this.at(x, z); this.pits.push({ ...p, yaw: this.yaw, r: rad }); return this; }
   // Boş kalan düz yollara çukur, kasis ve kenardan daraltan engel koyar
@@ -195,7 +227,7 @@ export class Track {
           const kind = this.smoothRun ? 1 + turn % 2 * 2 : flat ? turn % 4 : 0, room = k - i > 12 && j - k > 9;
           if (kind === 1 && room) { const o = { kind: 'beton', ...q(side * (p.w / 2 - 0.3)), size: [0.9, 1.1, 3.4], road: true }; this.objects.push(o); }
           else if (kind === 2) this.objects.push({ kind: 'bump', ...q(0), half: p.w / 2 - 0.05 });
-          else if (kind === 3 && room) for (const z of [-0.7, 0.7]) this.objects.push({ kind: 'tires', ...q(side * (p.w / 2 - 0.6), z), color: z > 0 ? 1 : 0, road: true });
+          else if (kind === 3 && room) for (const z of [-0.7, 0.7]) this.objects.push({ kind: 'tires', ...q(side * (p.w / 2 - 0.35), z), color: z > 0 ? 1 : 0, road: true });
           else if (!this.smoothRun) for (const [x, z] of [[side * 1.05, -1.6], [-side * 1.0, 1.5]]) this.pits.push({ ...q(x, z), r: 0.62 + rnd() * 0.25, bank: p.bank });
           last = k; turn++;
         }
@@ -211,32 +243,33 @@ export class Track {
     const p0 = { x: this.x, z: this.z }, arc = (cx, cz, r, a0, a1) => { const n = Math.ceil(Math.abs(a1 - a0) * r / 1.2); for (let i = 1; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; this.way(s * (cx - r * Math.cos(a)), cz + r * Math.sin(a)); } };
     const line = (x0, z0, x1, z1, rev) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.5); for (let i = 1; i <= n; i++) this.way(s * lerp(x0, x1, i / n), lerp(z0, z1, i / n), rev); };
     const base = (x0, x1, len) => { this.shift(s * (x0 + x1) / 2).lot(len, x1 - x0, { path: false }).end(); this.x = p0.x; this.z = p0.z; };
-    const bay = (x, z, along) => { for (const a of along) this.put('poster', s * (x + a), z - gap, { rot: 180 }).put('poster', s * (x + a), z + gap, { rot: 0 }); };
+    const bay = (x, z, along) => { for (const a of along) this.put('cam', s * (x + a), z - gap, { rot: 180 }).put('cam', s * (x + a), z + gap, { rot: 0 }); };
     const H = Math.PI / 2;
     if (mode === 'yan') {
       base(-5, 36, 27); line(0, 0, 0, 7); arc(10, 7, 10, 0, H); line(10, 17, 35, 17);
       bay(24.5, 17, [-1.5, 4]); this.put('container', s * 25, 11.6, { rot: 90 }).put('container', s * 25, 22.4, { rot: 90, color: 1 }).put('barrier', s * 34.6, 17, { rot: 90 }); this.zone(s * 24, 17, s * 90);
     } else if (mode === 'u') {
       base(-5, 25, 40); line(0, 0, 0, 24); arc(9.5, 24, 9.5, 0, 2 * H); line(19, 24, 19, 1);
-      for (const a of [5, 11]) this.put('poster', s * 19 - gap, a, { rot: -90 }).put('poster', s * 19 + gap, a, { rot: 90 }); this.put('container', s * 13.4, 8).put('barrier', s * 19, 1.2); this.zone(s * 19, 9.6, 180, { dir: true });
+      for (const a of [5, 11]) this.put('cam', s * 19 - gap, a, { rot: -90 }).put('cam', s * 19 + gap, a, { rot: 90 }); this.put('container', s * 13.4, 8).put('barrier', s * 19, 1.2); this.zone(s * 19, 9.6, 180, { dir: true });
     } else if (mode === 'ters') {
       base(-20, 33, 26); line(0, 0, 0, 6); arc(10, 6, 10, 0, H); line(10, 16, 27, 16); line(27, 16, -6.15, 16, true);
       bay(-9.5, 16, [-4.5, 0.5]); this.put('container', s * -10, 21.6, { rot: 90 }).put('container', s * -10, 10.4, { rot: 90, color: 1 }).put('wall', s * -18.8, 16, { rot: 90 }); this.zone(s * -8, 16, s * 90, { dir: true });
     } else { // geri
       const L = 80; base(-13, 6, L); const w = [[0, 2], [0, 10], [-1, 20], [-4, 32], [-6.6, 40], [-7, 46], [-7, 66]]; for (const [x, z] of w) this.way(s * x, z); this.way(s * -7, 60, true).way(s * -7, 16.6, true);
-      for (const a of [10, 14.8, 19.3]) this.put('poster', s * -7 - gap, a, { rot: -90 }).put('poster', s * -7 + gap, a, { rot: 90 }); this.put('wall', s * -7, 4.5).put('barrier', s * -7, 77); this.zone(s * -7, 14.8, 0, { dir: true });
+      for (const a of [10, 14.8, 19.3]) this.put('cam', s * -7 - gap, a, { rot: -90 }).put('cam', s * -7 + gap, a, { rot: 90 }); this.put('wall', s * -7, 4.5).put('barrier', s * -7, 77); this.zone(s * -7, 14.8, 0, { dir: true });
     }
     return this;
   }
   // Bölüm kurulunca: park alanları doldurulur, boş düz yollara engel konur
   finish(wide = 0) {
     let seed = 13 + this.path.length * 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const taken = this.objects.filter(o => !['arrow', 'seesaw', 'lift'].includes(o.kind)).map(o => { const z = o.size || SOLID[o.kind] || (o.kind === 'wall' ? [o.n || 4, 2, 0.5] : o.kind === 'barrier' ? [4, 1, 0.5] : o.kind === 'poster' ? [2.4, 2, 0.8] : [0.6, 1, 0.6]); return corners(o, z[0], z[2]); });
+    const taken = this.objects.filter(o => !['arrow', 'seesaw', 'lift'].includes(o.kind)).map(o => { const z = o.size || SOLID[o.kind] || (o.kind === 'wall' ? [o.n || 4, 2, 0.5] : o.kind === 'barrier' ? [4, 1, 0.5] : o.kind === 'cam' ? [2.3, 2, 1] : [0.6, 1, 0.6]); return corners(o, z[0], z[2]); });
     const Z = this.zoneData, zone = corners(Z, Z.w + 1.4, Z.l + 3);
     const line = []; this.path.forEach((p, i) => { const q = this.path[i - 1], n = q ? Math.min(40, Math.ceil(Math.hypot(p.x - q.x, p.z - q.z) / 1.5)) : 1; for (let j = 1; j <= n; j++) line.push(q ? { x: lerp(q.x, p.x, j / n), z: lerp(q.z, p.z, j / n) } : p); });
     // Manevra uçlarında kabin ve dorsenin taşan kısmı için de yer kalsın
     this.path.forEach((p, i) => { const q = this.path[i - 1], n = this.path[i + 1]; if (!q || !n || !!p.rev === !!n.rev) return; const d = Math.hypot(p.x - q.x, p.z - q.z) || 1; for (let j = 1; j <= (p.rev ? 11 : 6); j++) line.push({ x: p.x + (p.x - q.x) / d * j, z: p.z + (p.z - q.z) / d * j }); });
     for (const L of this.lots) {
+      if (L.bare) continue;
       const near = line.filter(p => Math.hypot(p.x - L.x, p.z - L.z) < L.len / 2 + 12), s = Math.sin(L.yaw), c = Math.cos(L.yaw);
       const kinds = ['container', 'dorse', 'container', 'silo', 'pipe', 'tires', 'pallet', 'tires', 'pallet', 'pipe'];
       for (let i = 0; i < 260; i++) {
