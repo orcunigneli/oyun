@@ -1,4 +1,4 @@
-// Fizik: kamyon, yük, yol. Ekrandan bağımsızdır, bu yüzden testlerde tarayıcısız da çalışır.
+// Fizik: TIR, yük, yol. Ekrandan bağımsızdır, bu yüzden testlerde tarayıcısız da çalışır.
 import RAPIER from '../lib/rapier.mjs';
 import { Track, ribbonMesh } from './track.js';
 
@@ -8,22 +8,41 @@ export const WATER = -11;
 const GROUND = 1, TRUCK = 2, CARGO = 4, PROP = 8, ALL = 0xffff;
 const groups = (m, f) => ((m << 16) | f) >>> 0;
 
-// ---- Kamyon ayarları (oynanışı değiştirmek için buraya bak) ----
-export const TRUCK_CFG = {
-  mass: 6000, comY: 1.15, comZ: -0.35,
-  wheelR: 0.52, wheelW: 0.36, mountY: 0.35, travel: 0.55,
-  stiffness: 72000, damping: 5000, grip: 1.0,
-  engine: 36000, power: 230000, reverse: 24000, brake: 48000, maxSpeed: 17, maxReverse: 5,
-  steerMax: 0.62, steerFast: 0.25, steerRate: 1.7,
-  breakSpeed: 9,
-  wheels: [[1, 3.1], [-1, 3.1], [1, -2.0], [-1, -2.0], [1, -3.3], [-1, -3.3]], // [yan, ileri]
-  bed: { floor: 0.5, z0: -4.6, z1: 1.85, half: 1.25, rail: 0.36 },
+// ---- TIR ayarları (sürüş hissini değiştirmek için buraya bak) ----
+// Her parça (çekici, dorse, römork) ayrı bir gövdedir; mafsalla birbirine bağlanır.
+export const CFG = {
+  wheelR: 0.52, wheelW: 0.36, mountY: 0.35, travel: 0.55, grip: 1.0,
+  engine: 40000, power: 250000, reverse: 26000, brake: 62000, maxSpeed: 17, maxReverse: 4,
+  steerMax: 0.68, steerFast: 0.16, steerRate: 1.7,
+  hitSpeed: 1.5, hitRange: 5,    // bu hızdan sert çarpma hasar verir; aralık büyüdükçe TIR dayanıklı olur
+  landSpeed: 5.5, landRange: 4.5, // yüksekten sert düşüş
 };
+export const UNITS = {
+  tractor: {
+    mass: 5000, com: [0, 0.75, 0.75], inertia: [2.9, 3.0, 0.95], k: 105000, c: 8500,
+    wheels: [[1, 2.0], [-1, 2.0], [1, -1.3], [-1, -1.3]], steerZ: 0, driven: true, back: [0, 0.55, -1.1],
+    boxes: [[0.5, 0.14, 2.7, 0, 0.12, 0.35], [1.2, 1.22, 1.2, 0, 1.35, 2.05], [1.2, 0.25, 0.2, 0, 0.12, 3.2]],
+  },
+  trailer: {
+    mass: 3000, com: [0, 1.1, -3.9], inertia: [6.6, 6.8, 0.85], k: 36000, c: 3300,
+    wheels: [[1, -5.0], [-1, -5.0], [1, -6.1], [-1, -6.1], [1, -7.2], [-1, -7.2]], front: [0, 0.55, 0], back: [0, 0.1, -8.2], plate: true,
+    bed: { floor: 0.85, z0: -7.9, z1: 0.9, half: 1.25, rail: 0.36 },
+    boxes: [[0.5, 0.14, 3.0, 0, 0.45, -4.7]],
+  },
+  romork: {
+    mass: 2200, com: [0, 0.95, -4.55], inertia: [3.2, 3.4, 0.85], k: 36000, c: 3000,
+    wheels: [[1, -4.2], [-1, -4.2], [1, -5.3], [-1, -5.3]], front: [0, 0.1, 0],
+    bed: { floor: 0.65, z0: -7.4, z1: -2.0, half: 1.25, rail: 0.36 },
+    boxes: [[0.12, 0.1, 1.1, 0, 0.12, -1.1]],
+  },
+};
+export const RIGS = { tir: ['tractor', 'trailer'], cift: ['tractor', 'trailer', 'romork'] };
 export const CARGO_TYPES = {
   crate: { shape: 'box', size: [1, 1, 1], mass: 220 },
   fridge: { shape: 'box', size: [0.95, 2.1, 0.95], mass: 280 },
   barrel: { shape: 'cyl', size: [0.45, 1.15], mass: 180 },
   ball: { shape: 'ball', size: [0.52], mass: 120 },
+  beam: { shape: 'box', size: [0.52, 0.42, 3.2], mass: 260 },
 };
 
 const V = (x, y, z) => ({ x, y, z });
@@ -54,7 +73,8 @@ export const initPhysics = () => RAPIER.init();
 export class Sim {
   constructor(level) {
     this.level = level;
-    this.track = new Track();
+    this.rig = level.rig || 'tir';
+    this.track = new Track(this.rig === 'cift' ? 20 : 11);
     level.build(this.track);
     this.world = new RAPIER.World(V(0, -G, 0));
     this.world.timestep = DT;
@@ -62,7 +82,7 @@ export class Sim {
     this.events = [];  // ses ve efektler için
     this.time = 0; this.clock = 0; this.started = false;
     this.steer = 0; this.speed = 0; this.hold = 0; this.flip = 0; this.short = 0;
-    this.parked = false; this.result = null; this.lastV = V(0, 0, 0);
+    this.result = null; this.damage = 0; this.inside = 0; this.posters = []; this.loosen = [];
     this.buildTrack();
     this.buildTruck();
     this.buildCargo();
@@ -83,7 +103,15 @@ export class Sim {
     const fixed = (desc, o, dy) => w.createCollider(desc.setTranslation(o.x, o.y + dy, o.z).setRotation(yawQ(o.yaw)).setFriction(0.5).setCollisionGroups(g));
     for (const o of this.track.objects) {
       if (o.kind === 'container') fixed(RAPIER.ColliderDesc.cuboid(1.2, 1.25, 3), o, 1.25);
-      else if (o.kind === 'barrier') fixed(RAPIER.ColliderDesc.cuboid(2, 0.45, 0.25), o, 0.45);
+      else if (o.kind === 'block') fixed(RAPIER.ColliderDesc.cuboid(0.6, 0.6, 0.6), o, 0.6);
+      else if (o.kind === 'barrier') for (const i of [-1, 0, 1]) this.loose('plank', o, [1.3, 0.8, 0.5], [i * 1.33, 0.41, 0], 90, { alt: i & 1 });
+      else if (o.kind === 'wall') for (let r = 0; r < 4; r++) for (let i = 0; i < 4 - (r & 1); i++)
+        this.loose('brick', o, [0.98, 0.5, 0.45], [i - 1.5 + (r & 1) * 0.5, 0.26 + r * 0.505, 0], 45, { alt: (i + r) & 1 });
+      else if (o.kind === 'poster') {
+        const it = this.loose('poster', o, [2.3, 2.5, 0.12], [0, 2.05, 0], 40, { look: this.posters.length, shift: this.level.name.length });
+        w.createCollider(RAPIER.ColliderDesc.cuboid(1.1, 0.06, 0.6).setTranslation(0, -1.98, 0).setMass(120).setCollisionGroups(groups(PROP, ALL)), it.body);
+        this.posters.push(it);
+      }
       else if (o.kind === 'bump') {
         const c = w.createCollider(RAPIER.ColliderDesc.cylinder(3.4, 0.7).setTranslation(o.x, o.y - 0.43, o.z)
           .setRotation(mulQ(yawQ(o.yaw), axisQ(0, 0, 1, Math.PI / 2))).setFriction(0.9).setCollisionGroups(g));
@@ -114,30 +142,45 @@ export class Sim {
       }
     }
   }
+  loose(kind, o, size, off, mass, data) {
+    const q = yawQ(o.yaw), p = add(o, rot(q, V(...off)));
+    const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setSleeping(true));
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setMass(mass).setFriction(0.6).setCollisionGroups(groups(PROP, ALL)), b);
+    const it = this.track_item(kind, b, { size, v: 0, home: p, ...data });
+    this.loosen.push(it);
+    return it;
+  }
   buildTruck() {
-    const c = TRUCK_CFG, s = this.track.start, m = c.mass, w = this.world;
-    const desc = RAPIER.RigidBodyDesc.dynamic().setTranslation(s.x, s.y + 0.72, s.z).setRotation(yawQ(s.yaw)).setCanSleep(false)
-      .setAdditionalMassProperties(m, V(0, c.comY, c.comZ), V(m * 6.6, m * 6.8, m * 0.95), { x: 0, y: 0, z: 0, w: 1 }).setLinearDamping(0.02).setAngularDamping(0.15);
-    const b = this.truck = w.createRigidBody(desc);
-    this.invI = V(1 / (m * 6.6), 1 / (m * 6.8), 1 / (m * 0.95));
-    const col = (hx, hy, hz, x, y, z) => w.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z)
-      .setDensity(0).setFriction(0.45).setCollisionGroups(groups(TRUCK, ALL)), b);
-    const { floor, z0, z1, half, rail } = c.bed, zc = (z0 + z1) / 2, hl = (z1 - z0) / 2;
-    col(0.85, 0.14, 4.5, 0, 0.04, 0);                          // şasi
-    col(half, 0.12, hl, 0, floor - 0.12, zc);                  // kasa tabanı
-    col(0.06, rail / 2, hl, half - 0.06, floor + rail / 2, zc); // yan kapaklar
-    col(0.06, rail / 2, hl, -half + 0.06, floor + rail / 2, zc);
-    col(half, rail / 2, 0.06, 0, floor + rail / 2, z0 + 0.06);  // arka kapak
-    col(half, 0.95, 0.06, 0, floor + 0.95, z1);                 // ön siper
-    col(1.2, 1.15, 1.2, 0, 1.25, 3.3);                          // kabin
-    col(1.2, 0.25, 0.2, 0, 0.15, 4.5);                          // tampon
-    this.truckItem = this.track_item('truck', b);
-    this.wheelShape = new RAPIER.Cylinder(c.wheelW / 2, c.wheelR);
-    this.wheels = c.wheels.map(([side, z]) => ({ x: side * 1.02, z, len: c.travel - 0.12, spin: 0, contact: false, lost: false, front: z > 0, steer: 0, slip: 0 }));
+    const s = this.track.start, w = this.world, q = yawQ(s.yaw);
+    this.units = []; this.wheels = [];
+    let at = V(s.x, s.y + 0.72, s.z), prev = null;
+    for (const name of RIGS[this.rig]) {
+      const u = UNITS[name], m = u.mass, I = V(...u.inertia.map(i => i * m));
+      if (prev) at = sub(add(at, rot(q, V(...UNITS[prev.name].back))), rot(q, V(...u.front)));
+      const b = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(at.x, at.y, at.z).setRotation(q).setCanSleep(false)
+        .setAdditionalMassProperties(m, V(...u.com), I, { x: 0, y: 0, z: 0, w: 1 }).setLinearDamping(0.02).setAngularDamping(0.15).setCcdEnabled(name === 'tractor'));
+      const unit = { name, u, b, cols: [], invI: V(1 / I.x, 1 / I.y, 1 / I.z), im: 1 / m, up: V(0, 1, 0) };
+      const col = (hx, hy, hz, x, y, z) => { const c = w.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z)
+        .setDensity(0).setFriction(0.3).setCollisionGroups(groups(TRUCK, ALL & ~TRUCK)), b); unit.cols.push(c); };
+      u.boxes.forEach(a => col(...a));
+      if (u.bed) {
+        const { floor, z0, z1, half, rail } = u.bed, zc = (z0 + z1) / 2, hl = (z1 - z0) / 2;
+        col(half, 0.1, hl, 0, floor - 0.1, zc);
+        col(0.06, rail / 2, hl, half - 0.06, floor + rail / 2, zc); col(0.06, rail / 2, hl, -half + 0.06, floor + rail / 2, zc);
+        col(half, rail / 2, 0.06, 0, floor + rail / 2, z0 + 0.06);
+        const h = name === 'trailer' ? 0.65 : rail / 2; col(half, h, 0.06, 0, floor + h, z1);
+      }
+      if (prev) { const j = w.createImpulseJoint(RAPIER.JointData.spherical(V(...UNITS[prev.name].back), V(...u.front)), prev.b, b, true); j.setContactsEnabled(false); }
+      for (const [side, z] of u.wheels) this.wheels.push({ unit, x: side * 1.02, z, len: CFG.travel - 0.12, spin: 0, contact: false, lost: false, hp: 1, front: name === 'tractor' && z > 0, driven: name === 'tractor' && z < 0, steer: 0, slip: 0 });
+      this.track_item(name, b, { unit });
+      this.units.push(unit); prev = unit;
+    }
+    this.truck = this.units[0].b;
+    this.wheelShape = new RAPIER.Cylinder(CFG.wheelW / 2, CFG.wheelR);
   }
   buildCargo() {
-    const { floor } = TRUCK_CFG.bed, tp = this.truck.translation(), tq = this.truck.rotation();
-    this.cargo = this.level.cargo.map(([type, x, z, layer = 0]) => {
+    this.cargo = this.level.cargo.map(([type, x, z, layer = 0, ui = 1]) => {
+      const { b: ub, u } = this.units[ui], floor = u.bed.floor, tp = ub.translation(), tq = ub.rotation();
       const d = CARGO_TYPES[type], h = d.shape === 'box' ? d.size[1] : d.shape === 'cyl' ? d.size[1] : d.size[0] * 2;
       const p = add(tp, rot(tq, V(-x, floor + h / 2 + 0.02 + layer * (h + 0.01), z)));
       const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(tq).setCanSleep(false)
@@ -152,55 +195,62 @@ export class Sim {
 
   velAt(b, com, p) { return add(b.linvel(), cross(b.angvel(), sub(p, com))); }
   // Noktaya n yönünde itme uygulayınca oluşan etkin kütle
-  effMass(q, com, p, n) {
-    const rn = rot(conj(q), cross(sub(p, com), n));
-    return 1 / (1 / TRUCK_CFG.mass + rn.x * rn.x * this.invI.x + rn.y * rn.y * this.invI.y + rn.z * rn.z * this.invI.z);
+  effMass(un, q, com, p, n) {
+    const rn = rot(conj(q), cross(sub(p, com), n)), I = un.invI;
+    return 1 / (un.im + rn.x * rn.x * I.x + rn.y * rn.y * I.y + rn.z * rn.z * I.z);
   }
 
   drive(input) {
-    const c = TRUCK_CFG, b = this.truck, pos = b.translation(), q = b.rotation(), com = b.worldCom();
-    const up = rot(q, V(0, 1, 0)), fwd = rot(q, V(0, 0, 1)), left = rot(q, V(1, 0, 0));
-    const v = this.speed = dot(b.linvel(), fwd), av = Math.abs(v);
+    const c = CFG;
+    for (const un of this.units) {
+      const b = un.b; un.pos = b.translation(); un.q = b.rotation(); un.com = b.worldCom();
+      un.up = rot(un.q, V(0, 1, 0)); un.fwd = rot(un.q, V(0, 0, 1)); un.left = rot(un.q, V(1, 0, 0));
+    }
+    const T = this.units[0];
+    const v = this.speed = dot(T.b.linvel(), T.fwd), av = Math.abs(v);
     // Direksiyon: hız arttıkça daha az kırılır
     const max = c.steerMax + (c.steerFast - c.steerMax) * clamp(av / 13, 0, 1) ** 0.7;
     const target = clamp(input.steer, -1, 1) * max;
     this.steer += clamp(target - this.steer, -c.steerRate * DT, c.steerRate * DT);
-    // Gaz ve fren
+    // Gaz ve fren. Ağır hasarda motor güçten düşer
+    const weak = 1 - 0.45 * clamp((this.damage - 0.6) / 0.4, 0, 1);
     let engine = 0, brake = 0; const t = this.result ? 0 : clamp(input.throttle, -1, 1);
     if (input.brake || this.result) brake = 1;
-    else if (t > 0) { if (v < -0.4) brake = 1; else if (v < c.maxSpeed) engine = t * Math.min(c.engine, c.power / Math.max(av, 1)); }
+    else if (t > 0) { if (v < -0.4) brake = 1; else if (v < c.maxSpeed) engine = t * weak * Math.min(c.engine, c.power / Math.max(av, 1)); }
     else if (t < 0) { if (v > 0.4) brake = -t; else if (v > -c.maxReverse) engine = t * c.reverse; }
-    else brake = av < 0.6 ? 1 : 0.07;
+    else brake = av < 0.6 ? 1 : 0.06;
     this.braking = brake > 0.2; this.reversing = v < -0.3 && t <= 0; this.engineLoad = Math.abs(engine) / c.engine;
-    const driven = this.wheels.filter(w => !w.front && !w.lost && w.contact).length || 1;
+    const driven = this.wheels.filter(w => w.driven && !w.lost && w.contact).length || 1;
     const inContact = this.wheels.filter(w => w.contact).length || 1;
-    const spinQ = mulQ(q, axisQ(0, 0, 1, Math.PI / 2));
-    const down = mul(up, -1);
+    this.skid = 0;
 
-    for (const w of this.wheels) {
-      if (w.lost) { w.contact = false; continue; }
+    // Sıra her adımda ters çevrilir, yoksa TIR hafifçe bir yana çeker
+    this.odd = !this.odd;
+    for (const w of this.odd ? this.wheels : [...this.wheels].reverse()) {
+      if (w.lost) { w.contact = false; w.ground = null; continue; }
+      const un = w.unit, { b, q, pos, com, up, fwd } = un, down = mul(up, -1);
       w.steer = w.front ? -this.steer : 0;
       const top = add(pos, rot(q, V(w.x, c.mountY, w.z)));
-      const wq = w.front ? mulQ(mulQ(q, axisQ(0, 1, 0, w.steer)), axisQ(0, 0, 1, Math.PI / 2)) : spinQ;
+      const wq = mulQ(w.front ? mulQ(q, axisQ(0, 1, 0, w.steer)) : q, axisQ(0, 0, 1, Math.PI / 2));
       const hit = this.world.castShape(top, wq, down, this.wheelShape, 0, c.travel, false, undefined, groups(ALL, GROUND));
       const was = w.contact;
-      w.contact = !!hit; w.slip = 0;
+      w.contact = !!hit; w.slip = 0; w.ground = hit ? hit.collider.handle : null;
       if (!hit) { w.len = Math.min(c.travel, w.len + 3 * DT); w.spin += w.w0 * DT || 0; continue; }
       const L = hit.time_of_impact;
       w.len = L;
       let n = hit.normal1; if (dot(n, up) < 0) n = mul(n, -1);
       if (len(n) < 0.5) n = up;
-      const p = hit.witness1.x === undefined ? add(top, mul(down, L + c.wheelR)) : hit.witness1;
+      const p = hit.witness1;
       const gb = hit.collider.parent(), dyn = gb && gb.isDynamic();
       const gv = gb ? this.velAt(gb, gb.worldCom(), p) : V(0, 0, 0);
       let rv = sub(this.velAt(b, com, p), gv);
       const vn = dot(rv, n);
-      if (!was && -vn > c.breakSpeed && !this.result) { this.loseWheel(w, top); continue; }
       if (!was && -vn > 2.5) this.events.push({ type: 'land', v: -vn });
+      if (!was && -vn > c.landSpeed && !this.result) { this.hurt(w, (-vn - c.landSpeed) / c.landRange); if (w.lost) continue; }
       const x = c.travel - L;
-      let F = c.stiffness * x - c.damping * vn;
-      if (L < 0.12) F += c.stiffness * 4 * (0.12 - L); // dayanma takozu
-      F = clamp(F, 0, 120000) * Math.max(0.2, dot(n, up));
+      let F = un.u.k * x - un.u.c * vn;
+      if (L < 0.12) F += un.u.k * 4 * (0.12 - L); // dayanma takozu
+      F = clamp(F, 0, 140000) * Math.max(0.2, dot(n, up));
       const jn = F * DT;
       const push = (j) => { b.applyImpulseAtPoint(j, p, true); if (dyn) gb.applyImpulseAtPoint(mul(j, -1), p, true); };
       push(mul(n, jn));
@@ -208,24 +258,67 @@ export class Sim {
       const wf = w.front ? rot(q, V(Math.sin(w.steer), 0, Math.cos(w.steer))) : fwd;
       const f = norm(sub(wf, mul(n, dot(wf, n)))), s = cross(n, f);
       rv = sub(this.velAt(b, com, p), gv);
-      const share = Math.min(1, 2 / inContact), gdt = V(0, -G * DT, 0);
-      let js = -(dot(rv, s) + dot(gdt, s)) * this.effMass(q, com, p, s) * share;
+      const share = Math.min(1, 2 / un.u.wheels.length), gdt = V(0, -G * DT, 0);
+      let js = -(dot(rv, s) + dot(gdt, s)) * this.effMass(un, q, com, p, s) * share;
       const vf = dot(rv, f);
       let jf = 0;
       if (brake > 0) {
-        const want = -(vf + dot(gdt, f)) * this.effMass(q, com, p, f) * share, cap = c.brake * brake * DT / inContact;
+        const want = -(vf + dot(gdt, f)) * this.effMass(un, q, com, p, f) * share, cap = c.brake * brake * DT / inContact;
         jf = clamp(want, -cap, cap);
-      } else if (!w.front) jf = engine * DT / driven;
+      } else if (w.driven) jf = engine * DT / driven;
       const cap = c.grip * jn, mag = Math.hypot(js, jf);
-      if (mag > cap) { const k = cap / mag; js *= k; jf *= k; w.slip = 1 - k; }
+      if (mag > cap) { const k = cap / mag; js *= k; jf *= k; w.slip = 1 - k; if (av > 2 && jn > 20) this.skid = Math.max(this.skid, w.slip); }
       push(add(mul(s, js), mul(f, jf)));
-      w.w0 = vf / c.wheelR; w.spin += w.w0 * DT; w.p = p;
+      w.w0 = vf / c.wheelR; w.spin += w.w0 * DT;
     }
-    this.up = up; this.fwd = fwd; this.left = left;
+    // Mafsallar: çekici tablası dorsenin yana yatmasını paylaşır, dönüş açısı sınırlıdır
+    for (let i = 1; i < this.units.length; i++) {
+      const A = this.units[i - 1], B = this.units[i], wr = sub(B.b.angvel(), A.b.angvel());
+      const apply = (axis, tq) => { const j = mul(axis, tq * DT); B.b.applyTorqueImpulse(j, true); A.b.applyTorqueImpulse(mul(j, -1), true); };
+      if (B.u.plate) {
+        const ax = norm(cross(B.up, A.left)), err = dot(B.up, A.left); // dönme ekseni ve hata açısı
+        apply(ax, clamp(-450000 * err - 32000 * dot(wr, ax), -170000, 170000));
+      }
+      const yaw = Math.atan2(dot(cross(A.fwd, B.fwd), A.up), dot(A.fwd, B.fwd)), lim = 1.4;
+      if (i === 1) this.hitch = yaw;
+      if (Math.abs(yaw) > lim) apply(A.up, clamp(-(yaw - Math.sign(yaw) * lim) * 400000 - dot(wr, A.up) * 25000, -160000, 160000));
+    }
+    this.up = T.up; this.fwd = T.fwd;
+  }
+  // Tekerleğe hasar ver; canı bitince kopar
+  hurt(w, amount) {
+    if (amount <= 0) return;
+    this.damage = Math.min(1, this.damage + amount * 0.35);
+    w.hp -= amount;
+    if (w.hp <= 0 && !w.lost) this.loseWheel(w, add(w.unit.b.translation(), rot(w.unit.b.rotation(), V(w.x, CFG.mountY - w.len, w.z))));
+  }
+  // Çarpmanın olduğu noktaya en yakın tekerlek zarar görür
+  crash(un, dv, vf) {
+    let point = null, near = false;
+    for (const c of un.cols) this.world.contactPairsWith(c, o => {
+      if (point) return;
+      const g = o.collisionGroups() >>> 16; if (g & (CARGO | TRUCK)) return; near = true;
+      this.world.contactPair(c, o, m => { if (!point && m.numSolverContacts() > 0) { const s = m.solverContactPoint(0); if (s) point = { x: s.x, y: s.y, z: s.z }; } });
+    });
+    // Çok hızlı çarpmada temas aynı adımda bitebilir; o zaman gidiş yönündeki uç alınır
+    if (!point && near && dv > 1.2) point = add(un.b.translation(), rot(un.b.rotation(), un.name === 'tractor' ? V(0, 0.4, vf >= 0 ? 3.2 : -1.8) : V(0, 0.6, vf >= 0 ? 0 : un.u.bed.z0)));
+    if (!point) return;
+    this.events.push({ type: 'crash', v: dv, p: point });
+    if (this.result || dv < CFG.hitSpeed) return;
+    let best = null, bd = 1e9;
+    for (const w of this.wheels) { if (w.unit !== un || w.lost) continue; const d = len(sub(add(un.b.translation(), rot(un.b.rotation(), V(w.x, 0, w.z))), point)); if (d < bd) { bd = d; best = w; } }
+    const k = (dv - CFG.hitSpeed) / CFG.hitRange;
+    if (best) this.hurt(best, bd < 2.6 ? k : k * 0.4); else this.damage = Math.min(1, this.damage + k * 0.35);
+    if (un.name === 'tractor' && this.damage > 0.22 && !this.bumperOff) {
+      this.bumperOff = true;
+      const p = add(un.b.translation(), rot(un.b.rotation(), V(0, 0.3, 3.6))), v = un.b.linvel();
+      const it = this.loose('bumper', { ...p, yaw: Math.atan2(un.fwd.x, un.fwd.z) }, [2.4, 0.3, 0.28], [0, 0, 0], 40, {});
+      it.body.setLinvel(V(v.x, 2.5, v.z), true);
+    }
   }
   loseWheel(w, at) {
     w.lost = true; w.contact = false;
-    const v = this.truck.linvel(), q = this.truck.rotation(), c = TRUCK_CFG;
+    const v = w.unit.b.linvel(), q = w.unit.b.rotation(), c = CFG;
     const out = rot(q, V(Math.sign(w.x), 0, 0)), p = add(at, mul(out, 0.6));
     const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z)
       .setRotation(mulQ(q, axisQ(0, 0, 1, Math.PI / 2))).setLinvel(v.x + out.x * 3, 2.5, v.z + out.z * 3));
@@ -235,10 +328,8 @@ export class Sim {
   }
   stepLift() {
     const l = this.lift; if (!l) return;
-    const g = this.wheels.filter(w => !w.lost);
-    const d = sub(this.truck.translation(), l.b.translation());
-    const inside = Math.abs(dot(d, V(Math.sin(l.o.yaw), 0, Math.cos(l.o.yaw)))) < l.o.len / 2 - 3.6 && g.every(w => w.contact);
-    const near = Math.hypot(d.x, d.z) < l.o.len / 2 + 6;
+    const g = this.wheels.filter(w => !w.lost), on = g.filter(w => w.ground === l.c.handle).length;
+    const inside = on === g.length, near = on > 0;
     if (inside && Math.abs(this.speed) < 0.4 && !l.up) l.wait += DT; else if (!l.up) l.wait = 0;
     if (l.wait > 0.5) l.up = true;
     if (l.up && !near) { l.up = false; l.wait = 0; }
@@ -255,19 +346,19 @@ export class Sim {
     if (this.started && !this.result) this.time += DT;
     this.drive(input);
     this.stepLift();
-    const before = this.truck.linvel();
+    const before = this.units.map(u => u.b.linvel()), cb = this.cargo.map(c => c.body.linvel());
     this.world.step();
-    const after = this.truck.linvel(), dv = len(sub(after, add(before, V(0, -G * DT, 0))));
-    if (dv > 0.35) this.events.push({ type: 'hit', v: dv });
+    this.units.forEach((u, i) => { const dv = len(sub(u.b.linvel(), add(before[i], V(0, -G * DT, 0)))); if (dv > 0.12) this.crash(u, dv, dot(before[i], u.fwd)); });
+    for (const it of this.loosen) { const v = it.body.linvel(), d = Math.abs(len(v) - it.v); it.v = len(v); if (d > 0.8) this.events.push({ type: 'knock', v: d, kind: it.kind }); }
+    this.cargo.forEach((c, i) => { const dv = len(sub(c.body.linvel(), cb[i])); if (dv > 0.9) this.events.push({ type: 'knock', v: dv, kind: c.kind }); });
     for (const it of this.items) { it.p1 = { ...it.body.translation() }; it.q1 = { ...it.body.rotation() }; }
     this.judge();
   }
   judge() {
-    const pos = this.truck.translation(), inv = conj(this.truck.rotation()), b = TRUCK_CFG.bed;
+    const pos = this.truck.translation(), beds = this.units.filter(u => u.u.bed).map(u => ({ b: u.u.bed, p: u.b.translation(), inv: conj(u.b.rotation()) }));
     let on = 0;
     for (const c of this.cargo) {
-      const l = rot(inv, sub(c.body.translation(), pos));
-      c.on = Math.abs(l.x) < b.half + 0.15 && l.z > b.z0 - 0.1 && l.z < b.z1 + 0.1 && l.y > b.floor && l.y < 5;
+      c.on = beds.some(({ b, p, inv }) => { const l = rot(inv, sub(c.body.translation(), p)); return Math.abs(l.x) < b.half + 0.15 && l.z > b.z0 - 0.1 && l.z < b.z1 + 0.1 && l.y > b.floor && l.y < 5; });
       if (c.on) on++;
       if (!c.splashed && c.body.translation().y < WATER) { c.splashed = true; this.events.push({ type: 'splash', p: c.body.translation() }); }
     }
@@ -278,10 +369,11 @@ export class Sim {
     const wheels = this.wheels.filter(w => !w.lost);
     let inside = 0;
     for (const w of wheels) {
-      const p = add(pos, rot(this.truck.rotation(), V(w.x, 0, w.z))), dx = p.x - z.x, dz = p.z - z.z;
+      const p = add(w.unit.b.translation(), rot(w.unit.b.rotation(), V(w.x, 0, w.z))), dx = p.x - z.x, dz = p.z - z.z;
       if (Math.abs(dx * k - dz * s) < z.w / 2 && Math.abs(dx * s + dz * k) < z.l / 2 && Math.abs(p.y - z.y) < 2) inside++;
     }
     const f = this.fwd, face = f.x * s + f.z * k;
+    this.inside = inside; this.wheelCount = wheels.length;
     this.inZone = inside === wheels.length;
     this.wrongWay = this.inZone && z.dir && face < 0.8;
     const still = Math.abs(this.speed) < 0.15 && wheels.every(w => w.contact);
@@ -290,12 +382,21 @@ export class Sim {
       const lost = this.wheels.some(w => w.lost), full = on === this.cargo.length;
       return this.finish({ win: true, stars: 1 + (full && !lost ? 1 : 0) + (this.time <= this.level.par ? 1 : 0), full, lost, fast: this.time <= this.level.par });
     }
-    if (pos.y < WATER + 0.5) { this.events.push({ type: 'splash', p: pos }); return this.finish({ win: false, why: 'Kamyon suya düştü' }); }
-    this.flip = this.up.y < 0.35 && len(this.truck.linvel()) < 2 ? this.flip + DT : 0;
-    if (this.flip > 1.2) return this.finish({ win: false, why: 'Kamyon devrildi' });
+    if (pos.y < WATER + 0.5) { this.events.push({ type: 'splash', p: pos }); return this.finish({ win: false, why: 'TIR suya düştü' }); }
+    for (const it of this.posters) {
+      const o = it.body.translation(), moved = len(sub(o, it.home)) > 0.12;
+      if (this.units.some(u => len(sub(u.b.translation(), o)) < 12 && u.cols.some(c => {
+        let hit = false;
+        this.world.contactPairsWith(c, x => { if (x.parent()?.handle === it.body.handle) { hit = hit || moved; this.world.contactPair(c, x, m => { hit = hit || m.numSolverContacts() > 0; }); } });
+        return hit;
+      })))
+        return this.finish({ win: false, why: 'Postere çarptın!' });
+    }
+    this.flip = this.units.some(u => u.up.y < 0.35) && len(this.truck.linvel()) < 2 ? this.flip + DT : 0;
+    if (this.flip > 1.2) return this.finish({ win: false, why: 'TIR devrildi' });
     this.short = on < this.level.need ? this.short + DT : 0;
     if (this.short > 2) return this.finish({ win: false, why: 'Yükün çoğu düştü' });
   }
-  finish(r) { this.result = { ...r, time: this.time, cargo: this.cargoOn, total: this.cargo.length }; this.events.push({ type: r.win ? 'win' : 'fail' }); }
+  finish(r) { this.result = { ...r, time: this.time, cargo: this.cargoOn, total: this.cargo.length, damage: this.damage }; this.events.push({ type: r.win ? 'win' : 'fail' }); }
   free() { this.world.free(); }
 }

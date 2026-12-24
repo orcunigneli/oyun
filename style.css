@@ -42,6 +42,8 @@ kbd { font: inherit; font-weight: 700; background: #fff; border: 1px solid #d9c5
 .touch .pad { display: flex; gap: 12px; position: absolute; bottom: max(18px, env(safe-area-inset-bottom)); } .pad.left { left: 16px; } .pad.right { right: 16px; }
 .pad button { width: 82px; height: 82px; padding: 0; border-radius: 50%; opacity: .88; font-size: 1.05rem; user-select: none; -webkit-user-select: none; touch-action: none; }
 .pad button.down { background: #fff; }
+u { text-decoration: none; font-size: .72rem; background: var(--teal); color: #fff; border-radius: 5px; padding: .1em .4em; white-space: nowrap; }
+.horn { display: none; } .touch .horn { display: block; position: absolute; left: 16px; bottom: 118px; background: var(--cream); box-shadow: 0 3px 0 #cbb68d; font-size: .9rem; padding: .7em 1em; touch-action: none; }
 .touch .speed { bottom: 118px; right: 16px; }
 
 #end, #pause { position: fixed; left: 50%; bottom: 7vh; transform: translateX(-50%); width: min(480px, 92%); background: var(--cream); border-radius: 18px; padding: 1.3rem 1.5rem; text-align: center; }

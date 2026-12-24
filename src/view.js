@@ -1,7 +1,7 @@
-// Görüntü: sahne, kamyon modeli, yol, deniz ve kamera.
+// Görüntü: sahne, TIR modeli, yol, deniz ve kamera.
 import * as THREE from '../lib/three.min.js';
 import { ribbonMesh } from './track.js';
-import { TRUCK_CFG, CARGO_TYPES, WATER } from './sim.js';
+import { CFG, UNITS, CARGO_TYPES, WATER } from './sim.js';
 
 const C = {
   road: 0x4b4a5e, edge: 0xfff3dc, side: 0xd9714e, pillar: 0xe9d3ae, rail: 0xe8a33d,
@@ -22,54 +22,126 @@ const box = (w, h, d, color, x, y, z, r = 0.05, o) =>
 const cyl = (r, h, color, x, y, z, seg = 24, r2 = r) => mesh(new THREE.CylinderGeometry(r2, r, h, seg), mat(color), x, y, z);
 
 function wheelModel() {
-  const g = new THREE.Group(), { wheelR: r, wheelW: w } = TRUCK_CFG;
+  const g = new THREE.Group(), { wheelR: r, wheelW: w } = CFG;
   const add = (o) => { o.rotation.z = Math.PI / 2; g.add(o); return o; };
   add(cyl(r, w, 0x26252f, 0, 0, 0, 28)); add(cyl(r * 0.58, w + 0.03, C.metal, 0, 0, 0, 20)); add(cyl(r * 0.2, w + 0.08, C.red, 0, 0, 0, 10));
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; g.add(box(w + 0.05, 0.09, 0.09, C.dark, 0, Math.cos(a) * r * 0.38, Math.sin(a) * r * 0.38, 0)); }
   return g;
 }
-function truckModel() {
-  const g = new THREE.Group(), b = TRUCK_CFG.bed, L = b.z1 - b.z0, zc = (b.z0 + b.z1) / 2;
-  g.add(box(0.9, 0.22, 8.8, C.dark, 0, 0.12, -0.1));
-  // kasa
-  g.add(box(b.half * 2, 0.14, L, C.wood, 0, b.floor - 0.07, zc, 0.02));
-  for (let i = 0; i < 6; i++) g.add(box(0.36, 0.02, L - 0.16, i % 2 ? C.wood : C.wood2, -0.98 + i * 0.392, b.floor, zc, 0));
+// Açık kasa: dorse ve römork aynı parçaları kullanır
+function bedModel(g, b, color, front) {
+  const L = b.z1 - b.z0, zc = (b.z0 + b.z1) / 2, n = Math.round(L / 1.45);
+  g.add(box(b.half * 2, 0.16, L, C.dark, 0, b.floor - 0.1, zc, 0.02));
+  for (let i = 0; i < 6; i++) g.add(box(0.37, 0.03, L - 0.14, i % 2 ? C.wood : C.wood2, -0.98 + i * 0.392, b.floor - 0.015, zc, 0));
   for (const s of [-1, 1]) {
-    g.add(box(0.1, b.rail, L, C.teal, s * (b.half - 0.05), b.floor + b.rail / 2, zc, 0.03));
+    g.add(box(0.1, b.rail + 0.2, L, color, s * (b.half - 0.05), b.floor + b.rail / 2 - 0.1, zc, 0.03));
     g.add(box(0.13, 0.07, L, C.white, s * (b.half - 0.05), b.floor + b.rail, zc, 0.02));
-    for (let i = 0; i < 5; i++) g.add(box(0.14, b.rail + 0.1, 0.1, C.dark, s * (b.half - 0.04), b.floor + b.rail / 2 - 0.05, b.z0 + 0.3 + i * (L - 0.6) / 4, 0.02));
+    for (let i = 0; i <= n; i++) g.add(box(0.14, b.rail + 0.2, 0.1, C.dark, s * (b.half - 0.04), b.floor + b.rail / 2 - 0.12, b.z0 + 0.12 + i * (L - 0.24) / n, 0.02));
+    for (let i = 0; i < n; i += 2) g.add(box(0.03, 0.09, 0.16, 0xff9a2f, s * (b.half + 0.02), b.floor - 0.1, b.z0 + 1 + i * (L - 1.5) / n, 0, { emissive: 0xff7a00, emissiveIntensity: 0.4 }));
   }
-  g.add(box(b.half * 2, b.rail, 0.1, C.teal, 0, b.floor + b.rail / 2, b.z0 + 0.05, 0.03));
-  g.add(box(b.half * 2, 0.16, 0.1, C.dark, 0, b.floor + 0.1, b.z1, 0.03), box(b.half * 2, 0.12, 0.12, C.dark, 0, b.floor + 1.86, b.z1, 0.03));
-  for (let i = 0; i < 7; i++) g.add(box(0.08, 1.8, 0.08, C.dark, -1.18 + i * 0.393, b.floor + 0.92, b.z1, 0.02));
-  // kabin
-  const cab = new THREE.Group(); g.add(cab);
-  cab.add(box(2.3, 1.15, 2.35, C.cab, 0, 0.78, 3.3, 0.16));
-  const top = box(2.14, 1.15, 1.75, C.cab, 0, 1.72, 3.02, 0.2); cab.add(top);
-  const glass = { roughness: 0.12, metalness: 0.2 };
-  const ws = box(1.86, 0.72, 0.08, C.glass, 0, 1.74, 3.89, 0.04, glass); cab.add(ws);
+  g.add(box(b.half * 2, b.rail + 0.2, 0.1, color, 0, b.floor + b.rail / 2 - 0.1, b.z0 + 0.05, 0.03));
+  const h = front ? 1.3 : b.rail; g.add(box(b.half * 2, h, 0.1, color, 0, b.floor + h / 2, b.z1, 0.03));
+  if (front) for (let i = 0; i < 5; i++) g.add(box(0.1, h - 0.06, 0.05, C.white, -1 + i * 0.5, b.floor + h / 2, b.z1 - 0.06, 0));
+  const y = b.floor - 0.42; g.add(box(2.3, 0.14, 0.1, C.dark, 0, y, b.z0 + 0.1, 0.02));
+  for (let i = 0; i < 6; i++) g.add(box(0.38, 0.13, 0.03, i % 2 ? C.white : C.red, -0.95 + i * 0.38, y + 0.16, b.z0 + 0.04, 0));
+}
+function tailLights(g, z, y, lights) {
+  for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), lights.brake, s * 0.98, y, z), mesh(new THREE.BoxGeometry(0.14, 0.16, 0.06), lights.rev, s * 0.72, y, z));
+}
+function unitModel(name, lights) {
+  const g = new THREE.Group(), u = UNITS[name];
+  if (name === 'trailer') {
+    for (const s of [-1, 1]) {
+      g.add(box(0.14, 0.34, 8.4, C.dark, s * 0.45, 0.52, -3.6, 0.02));
+      g.add(box(0.12, 0.75, 0.12, C.metal, s * 0.75, 0.2, -2.35, 0.02), box(0.34, 0.06, 0.34, C.metal, s * 0.75, -0.18, -2.35, 0.02));
+      g.add(box(0.06, 0.34, 1.7, C.white, s * 1.12, 0.32, -3.5, 0.03), box(0.42, 0.05, 3.4, C.dark, s * 1.02, 0.63, -6.1, 0.02));
+    }
+    g.add(box(0.7, 0.5, 0.9, C.metal, 0.05, 0.1, -3.3, 0.06)); bedModel(g, u.bed, C.teal, true); tailLights(g, u.bed.z0 - 0.02, 0.42, lights);
+    return g;
+  }
+  if (name === 'romork') {
+    for (const s of [-1, 1]) { const a = box(0.12, 0.12, 2.1, C.dark, s * 0.32, 0.12, -1.05, 0.02); a.rotation.y = -s * 0.3; g.add(a); g.add(box(0.14, 0.26, 5.2, C.dark, s * 0.45, 0.36, -4.7, 0.02), box(0.42, 0.05, 2.3, C.dark, s * 1.02, 0.46, -4.75, 0.02)); }
+    g.add(cyl(0.14, 0.12, C.metal, 0, 0.12, 0, 16)); bedModel(g, u.bed, C.cabDark, false); tailLights(g, u.bed.z0 - 0.02, 0.22, lights);
+    return g;
+  }
+  // çekici
+  const cab = new THREE.Group(), glass = { roughness: 0.12, metalness: 0.2 }; g.add(cab);
+  for (const s of [-1, 1]) g.add(box(0.16, 0.28, 5.0, C.dark, s * 0.42, 0.14, 0.3, 0.02));
+  g.add(box(1.5, 0.1, 0.95, C.metal, 0, 0.42, -1.1, 0.04), cyl(0.42, 0.08, C.dark, 0, 0.49, -1.1, 24));
+  cab.add(box(2.4, 1.2, 2.3, C.cab, 0, 0.92, 2.05, 0.14), box(2.36, 1.15, 2.14, C.cab, 0, 2.0, 1.95, 0.2));
+  cab.add(box(2.42, 0.16, 2.34, C.white, 0, 1.3, 2.05, 0.05));
+  cab.add(box(2.1, 0.55, 1.5, C.cab, 0, 2.72, 1.6, 0.24), box(1.7, 0.3, 0.06, C.white, 0, 2.72, 2.36, 0.03));
+  cab.add(box(2.04, 0.78, 0.1, C.glass, 0, 2.02, 3.0, 0.05, glass), box(2.2, 0.12, 0.34, C.cabDark, 0, 2.5, 3.08, 0.05));
+  for (const x of [-0.5, 0.35]) { const w = box(0.03, 0.55, 0.03, C.dark, x, 1.86, 3.07, 0); w.rotation.z = 0.7; cab.add(w); }
   for (const s of [-1, 1]) {
-    cab.add(box(0.06, 0.6, 1.0, C.glass, s * 1.06, 1.76, 3.12, 0.03, glass));
-    cab.add(box(0.05, 0.06, 0.26, C.dark, s * 1.17, 1.2, 2.75, 0.02));
-    cab.add(box(0.08, 0.5, 0.24, C.dark, s * 1.36, 1.65, 4.0, 0.04), box(0.34, 0.05, 0.05, C.dark, s * 1.2, 1.85, 3.95, 0));
-    cab.add(box(0.44, 0.26, 0.08, C.white, s * 0.8, 0.62, 4.49, 0.04, { emissive: 0xfff0c0, emissiveIntensity: 0.7 }));
-    cab.add(box(0.16, 0.12, 0.06, 0xff8a1f, s * 1.02, 0.9, 4.46, 0.02));
-    cab.add(box(0.36, 0.14, 1.35, C.cabDark, s * 1.04, 0.52, 3.1, 0.05));
-    const st = cyl(0.07, 1.9, C.metal, s * 1.08, 1.75, 1.98, 12); cab.add(st);
-    g.add(cyl(0.3, 1.1, C.metal, s * 0.85, 0.02, 0.6, 18).rotateX(Math.PI / 2));
-    for (const z of [-2.65]) g.add(box(0.4, 0.06, 2.6, C.dark, s * 1.02, 0.4, z, 0.02));
+    cab.add(box(0.06, 0.62, 0.95, C.glass, s * 1.17, 2.02, 2.25, 0.03, glass), box(0.04, 0.05, 0.24, C.dark, s * 1.215, 1.5, 1.6, 0));
+    cab.add(box(0.1, 0.62, 0.26, C.dark, s * 1.46, 2.0, 3.0, 0.04), box(0.34, 0.05, 0.05, C.dark, s * 1.3, 2.26, 2.98, 0));
+    cab.add(box(0.5, 0.26, 0.08, C.white, s * 0.86, 0.6, 3.19, 0.04, { emissive: 0xfff0c0, emissiveIntensity: 0.8 }), box(0.14, 0.22, 0.07, 0xff8a1f, s * 1.14, 0.6, 3.17, 0.02));
+    cab.add(box(0.4, 0.16, 1.35, C.cabDark, s * 1.04, 0.52, 2.0, 0.05), box(0.36, 0.08, 0.5, C.dark, s * 1.1, 0.05, 1.05, 0.02));
+    g.add(cyl(0.32, 1.0, C.metal, s * 0.92, 0.05, 0.25, 20).rotateX(Math.PI / 2), box(0.42, 0.06, 1.3, C.dark, s * 1.02, 0.5, -1.3, 0.03));
+    cab.add(cyl(0.08, 2.5, C.metal, s * 1.05, 1.7, 0.72, 14), cyl(0.11, 0.9, C.dark, s * 1.05, 1.3, 0.72, 14));
   }
-  cab.add(box(1.0, 0.44, 0.08, C.dark, 0, 0.68, 4.48, 0.03));
-  for (let i = 0; i < 4; i++) cab.add(box(0.94, 0.035, 0.05, C.metal, 0, 0.53 + i * 0.1, 4.53, 0));
-  cab.add(box(2.44, 0.3, 0.28, C.metal, 0, 0.12, 4.52, 0.08));
-  for (const x of [-0.6, -0.2, 0.2, 0.6]) cab.add(box(0.16, 0.09, 0.1, 0xff8a1f, x, 2.33, 3.75, 0.03, { emissive: 0xff7a00, emissiveIntensity: 0.4 }));
-  const plate = box(0.62, 0.17, 0.03, C.white, 0, 0.12, 4.68, 0.02); cab.add(plate);
-  const brake = new THREE.MeshStandardMaterial({ color: C.red, emissive: 0xff1500, emissiveIntensity: 0.1 });
-  const rev = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0 });
-  for (const s of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(0.34, 0.16, 0.06), brake, s * 0.95, 0.24, -4.6), mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), rev, s * 0.66, 0.24, -4.6));
+  cab.add(box(1.5, 0.62, 0.08, C.dark, 0, 0.98, 3.18, 0.03));
+  for (let i = 0; i < 5; i++) cab.add(box(1.42, 0.045, 0.06, C.metal, 0, 0.76 + i * 0.11, 3.23, 0));
+  for (const x of [-0.8, -0.4, 0, 0.4, 0.8]) cab.add(box(0.18, 0.09, 0.1, 0xff8a1f, x, 3.0, 2.2, 0.03, { emissive: 0xff7a00, emissiveIntensity: 0.4 }));
+  const bumper = new THREE.Group(); bumper.add(bumperModel()); bumper.position.set(0, 0.1, 3.25); cab.add(bumper);
+  tailLights(g, -2.2, 0.16, lights);
+  g.userData = { cab, bumper };
+  return g;
+}
+function bumperModel() {
+  const g = new THREE.Group(); g.add(box(2.5, 0.36, 0.3, C.metal, 0, 0, 0, 0.08), box(0.62, 0.17, 0.03, C.white, 0, 0, 0.16, 0));
+  for (const s of [-1, 1]) g.add(box(0.3, 0.14, 0.04, 0xfff3c4, s * 0.8, 0, 0.15, 0.02)); return g;
+}
+// Tabelalardaki kadın posterleri: elle çizilmiş, renkli afişler
+const LOOKS = [
+  { bg: ['#f7b733', '#e5483d'], hair: '#3a2230', skin: '#f0b48c', dress: '#1f7f80', text: 'YAZ KONSERİ', shades: true },
+  { bg: ['#7fd1c7', '#1f7f80'], hair: '#b4482a', skin: '#f6cba6', dress: '#ffb928', text: 'LEYLA KAHVE', hat: '#fff6e4' },
+  { bg: ['#f3a6b5', '#7a3e74'], hair: '#1f1a2b', skin: '#c98a62', dress: '#fff6e4', text: 'MODA HAFTASI', flower: '#e5483d' },
+];
+function posterTexture(i) {
+  const k = LOOKS[i % LOOKS.length];
+  return labelTexture((c, W, H) => {
+    const e = (x, y, a, b, col, r = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, a, b, r, 0, 7); c.fill(); };
+    const path = (col, f) => { c.fillStyle = col; c.beginPath(); f(); c.fill(); };
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, k.bg[0]); g.addColorStop(1, k.bg[1]); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.save(); c.translate(256, 225); c.globalAlpha = 0.22; c.fillStyle = '#fff';
+    for (let a = 0; a < 16; a += 2) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 520, a * Math.PI / 8, (a + 1) * Math.PI / 8); c.fill(); } c.restore();
+    // arkadaki saç
+    path(k.hair, () => { c.moveTo(256, 78); c.bezierCurveTo(120, 78, 118, 210, 128, 300); c.bezierCurveTo(134, 370, 96, 400, 120, 440); c.lineTo(392, 440); c.bezierCurveTo(416, 400, 378, 370, 384, 300); c.bezierCurveTo(394, 210, 392, 78, 256, 78); });
+    // boyun, omuz, elbise
+    path(k.skin, () => { c.moveTo(218, 300); c.lineTo(214, 372); c.lineTo(298, 372); c.lineTo(294, 300); });
+    path(k.dress, () => { c.moveTo(60, 500); c.bezierCurveTo(76, 398, 160, 376, 212, 362); c.quadraticCurveTo(256, 398, 300, 362); c.bezierCurveTo(352, 376, 436, 398, 452, 500); });
+    // yüz
+    path(k.skin, () => { c.moveTo(176, 190); c.bezierCurveTo(170, 290, 214, 338, 256, 338); c.bezierCurveTo(298, 338, 342, 290, 336, 190); c.bezierCurveTo(332, 110, 180, 110, 176, 190); });
+    // perçem
+    path(k.hair, () => { c.moveTo(168, 232); c.bezierCurveTo(160, 120, 220, 92, 270, 98); c.bezierCurveTo(344, 104, 352, 170, 344, 236); c.bezierCurveTo(334, 190, 318, 164, 286, 146); c.bezierCurveTo(250, 178, 190, 180, 168, 232); });
+    if (k.shades) { e(216, 222, 35, 28, '#22202e'); e(296, 222, 35, 28, '#22202e'); c.fillStyle = '#22202e'; c.fillRect(240, 212, 32, 9); e(205, 213, 10, 6, '#ffffff88', -0.5); e(285, 213, 10, 6, '#ffffff88', -0.5); }
+    else for (const s of [-1, 1]) {
+      const x = 256 + s * 38; e(x, 222, 19, 12, '#fff'); e(x, 222, 10, 11, '#4a2f22'); e(x - 3, 218, 3, 3, '#fff');
+      c.strokeStyle = '#2a1c22'; c.lineCap = 'round'; c.lineWidth = 6; c.beginPath(); c.arc(x, 232, 23, Math.PI * 1.17, Math.PI * 1.83); c.stroke(); c.lineWidth = 5; c.strokeStyle = k.hair; c.beginPath(); c.arc(x, 222, 32, Math.PI * 1.25, Math.PI * 1.75); c.stroke();
+    }
+    c.strokeStyle = '#00000030'; c.lineWidth = 4; c.beginPath(); c.moveTo(258, 236); c.quadraticCurveTo(268, 262, 250, 264); c.stroke();
+    e(204, 268, 17, 10, '#ff6b5a44'); e(308, 268, 17, 10, '#ff6b5a44');
+    path('#c9283a', () => { c.moveTo(226, 290); c.quadraticCurveTo(244, 278, 256, 285); c.quadraticCurveTo(268, 278, 286, 290); c.quadraticCurveTo(256, 318, 226, 290); });
+    c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.moveTo(236, 292); c.quadraticCurveTo(256, 299, 276, 292); c.stroke();
+    e(172, 268, 8, 13, '#ffd35a'); e(340, 268, 8, 13, '#ffd35a');
+    if (k.hat) { e(256, 128, 170, 34, k.hat, -0.06); path(k.hat, () => { c.moveTo(168, 128); c.bezierCurveTo(172, 30, 340, 26, 346, 118); }); c.strokeStyle = k.dress; c.lineWidth = 17; c.beginPath(); c.moveTo(168, 114); c.quadraticCurveTo(256, 132, 345, 104); c.stroke(); }
+    if (k.flower) { for (let a = 0; a < 6; a++) e(334 + Math.cos(a * 1.047) * 20, 152 + Math.sin(a * 1.047) * 20, 17, 17, k.flower); e(334, 152, 12, 12, '#ffd35a'); }
+    c.fillStyle = '#2c2b3a'; c.fillRect(0, 462, W, 98); c.fillStyle = '#fff6e4'; c.textAlign = 'center'; c.font = '900 58px "Trebuchet MS", sans-serif'; c.fillText(k.text, 256, 531, 470);
+    c.strokeStyle = '#fff6e4'; c.lineWidth = 16; c.strokeRect(8, 8, W - 16, H - 16);
+  }, 512, 560);
+}
+function propModel(it) {
+  const g = new THREE.Group(), [w, h, d] = it.size;
+  if (it.kind === 'brick') g.add(box(w - 0.02, h - 0.02, d, it.alt ? 0xb5473a : 0xc9604c, 0, 0, 0, 0.04), box(w - 0.1, 0.03, d + 0.01, 0xe6cdb8, 0, h / 2 - 0.02, 0, 0));
+  else if (it.kind === 'plank') { g.add(box(w - 0.02, h, d, it.alt ? C.white : C.red, 0, 0, 0, 0.05)); g.add(box(w * 0.3, h + 0.01, d + 0.01, it.alt ? C.red : C.white, 0, 0, 0, 0)); }
+  else if (it.kind === 'bumper') g.add(bumperModel());
+  else {
+    const t = new THREE.MeshStandardMaterial({ map: posterTexture(it.look + it.shift), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.4 }), f = new THREE.PlaneGeometry(w - 0.1, h - 0.1); t.emissiveMap = t.map;
+    g.add(box(w, h, d, C.dark, 0, 0, 0, 0.03)); for (const s of [0, Math.PI]) { const p = mesh(f, t, 0, 0, s ? -d / 2 - 0.01 : d / 2 + 0.01, false); p.rotation.y = s; g.add(p); }
+    for (const x of [-0.8, 0.8]) g.add(box(0.12, 0.9, 0.12, C.metal, x, -h / 2 - 0.36, 0, 0.02), box(0.24, 0.1, 1.2, C.dark, x, -1.98, 0, 0.02));
   }
-  g.userData = { brake, rev, cab };
   return g;
 }
 function cargoModel(kind) {
@@ -80,6 +152,8 @@ function cargoModel(kind) {
       g.add(box(1, 0.13, 0.13, C.wood, 0, a * 0.435, b * 0.435, 0.02), box(0.13, 1, 0.13, C.wood, a * 0.435, 0, b * 0.435, 0.02), box(0.13, 0.13, 1, C.wood, a * 0.435, b * 0.435, 0, 0.02));
     }
     for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { const p = box(0.1, 1.05, 0.02, C.wood, 0, 0, 0, 0); p.rotation.set(0, a, Math.PI / 4, 'YXZ'); p.position.set(Math.sin(a) * 0.475, 0, Math.cos(a) * 0.475); g.add(p); }
+  } else if (kind === 'beam') {
+    g.add(box(...s, C.wood, 0, 0, 0, 0.03)); for (const y of [-0.1, 0.1]) g.add(box(s[0] + 0.01, 0.02, s[2] + 0.01, 0x8f5a36, 0, y, 0, 0)); for (const z of [-1, 1]) g.add(box(s[0] + 0.02, s[1] + 0.02, 0.07, C.dark, 0, 0, z, 0));
   } else if (kind === 'fridge') {
     g.add(box(...s, C.white, 0, 0, 0, 0.08, { roughness: 0.35 }), box(0.9, 0.03, 0.02, 0xb8c4c9, 0, 0.35, 0.475, 0));
     g.add(box(0.06, 0.4, 0.06, C.metal, 0.34, 0.62, 0.5, 0.02), box(0.06, 0.6, 0.06, C.metal, 0.34, -0.05, 0.5, 0.02), box(0.2, 0.12, 0.02, C.red, -0.25, 0.75, 0.48, 0));
@@ -116,10 +190,12 @@ export class View {
     this.scene.add(new THREE.HemisphereLight(0xcfeeff, 0xc98d62, 1.5));
     this.sun = new THREE.DirectionalLight(0xffe2b0, 3.0); this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 150 });
+    Object.assign(this.sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 150 });
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target);
     this.makeWorld();
+    this.lights = { brake: new THREE.MeshStandardMaterial({ color: C.red, emissive: 0xff1500 }), rev: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff }) };
+    this.puffs = []; this.puffT = 0; this.puffGeo = new THREE.IcosahedronGeometry(1, 1);
     this.level = null; this.mode = 0; this.orbit = { yaw: 0, pitch: 0, zoom: 1 }; this.camYaw = 0;
     this.pos = new THREE.Vector3(); this.look = new THREE.Vector3(); this.shake = 0; this.t = 0;
     this.bits = []; this.snap = true;
@@ -182,7 +258,7 @@ export class View {
   load(sim) {
     if (this.level) { this.scene.remove(this.level); this.level.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     const g = this.level = new THREE.Group(); this.scene.add(g);
-    this.bits = []; this.sim = sim; this.snap = true; this.orbit.yaw = this.orbit.pitch = 0;
+    this.bits = []; this.puffs = []; this.sim = sim; this.snap = true; this.orbit.yaw = this.orbit.pitch = 0;
     const all = [];
     for (const r of sim.track.ribbons) {
       all.push(...r.pts);
@@ -227,9 +303,8 @@ export class View {
       const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(2.46, 2.2, 0.16), mat(col), 14); const m = new THREE.Matrix4();
       for (let i = 0; i < 14; i++) ribs.setMatrixAt(i, m.makeTranslation(0, 1.25, -2.7 + i * 0.415)); ribs.castShadow = ribs.receiveShadow = true; p.add(ribs);
       for (const x of [-1.15, 1.15]) for (const z of [-2.92, 2.92]) p.add(box(0.18, 2.52, 0.18, C.dark, x, 1.26, z, 0));
-    } else if (o.kind === 'barrier') {
-      for (let i = 0; i < 6; i++) p.add(box(0.667, 0.5, 0.3, i % 2 ? C.white : C.red, -1.667 + i * 0.667, 0.62, 0, 0.02));
-      for (const x of [-1.5, 1.5]) p.add(box(0.2, 0.9, 0.5, C.dark, x, 0.45, 0, 0.03));
+    } else if (o.kind === 'block') {
+      p.add(box(1.2, 1.2, 1.2, 0xb9b4ae, 0, 0.6, 0, 0.06)); for (const s of [0, Math.PI / 2]) { const q = box(1.22, 0.22, 1.22, 0xffc93c, 0, 0.85, 0, 0); q.rotation.y = s; p.add(q); }
     } else if (o.kind === 'bump') {
       for (let i = 0; i < 10; i++) { const c = mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.68, 32), mat(i % 2 ? C.dark : 0xffc93c), -3.06 + i * 0.68, -0.43, 0); c.rotation.z = Math.PI / 2; p.add(c); }
     } else if (o.kind === 'seesaw') {
@@ -243,10 +318,12 @@ export class View {
   }
   addItem(it) {
     let m;
-    if (it.kind === 'truck') {
-      m = truckModel(); this.truck = m;
-      this.wheels = this.sim.wheels.map(() => { const s = new THREE.Group(), w = wheelModel(); s.add(w); m.add(s); return s; });
-    } else if (it.cargo) m = cargoModel(it.kind);
+    if (it.unit) {
+      m = unitModel(it.kind, this.lights); it.unit.model = m;
+      if (it.kind === 'tractor') { this.truck = m; this.wheels = new Map(); }
+      for (const w of this.sim.wheels) if (w.unit === it.unit) { const s = new THREE.Group(); s.add(wheelModel()); m.add(s); this.wheels.set(w, s); }
+    } else if (it.size) m = propModel(it);
+    else if (it.cargo) m = cargoModel(it.kind);
     else if (it.kind === 'cone') m = coneModel();
     else if (it.kind === 'wheel') { m = new THREE.Group(); const w = wheelModel(); w.rotation.z = Math.PI / 2; m.add(w); }
     else {
@@ -284,11 +361,13 @@ export class View {
     const s = this.sim; this.t += dt; this.seaU.t.value = this.t;
     for (const it of s.items) if (!this.models.has(it)) this.addItem(it);
     for (const [it, m] of this.models) { m.position.set(it.p0.x, it.p0.y, it.p0.z).lerp(new THREE.Vector3().copy(it.p1), alpha); m.quaternion.copy(it.q0).slerp(new THREE.Quaternion().copy(it.q1), alpha); }
-    this.wheels.forEach((o, i) => { const w = s.wheels[i]; o.visible = !w.lost; o.position.set(w.x, TRUCK_CFG.mountY - Math.max(w.len, 0.3), w.z); o.rotation.y = w.steer; o.children[0].rotation.x = w.spin; });
-    this.truck.userData.brake.emissiveIntensity = s.braking ? 2.2 : 0.15; this.truck.userData.rev.emissiveIntensity = s.reversing ? 1.5 : 0;
+    for (const [w, o] of this.wheels) { o.visible = !w.lost; o.position.set(w.x, CFG.mountY - Math.max(w.len, 0.3), w.z); o.rotation.y = w.steer; o.children[0].rotation.x = w.spin; }
+    this.lights.brake.emissiveIntensity = s.braking ? 2.2 : 0.15; this.lights.rev.emissiveIntensity = s.reversing ? 1.5 : 0;
+    this.truck.userData.bumper.visible = !s.bumperOff;
+    this.smoke(dt, menu);
     const ok = s.inZone && !s.wrongWay, col = s.wrongWay ? 0xff7a2f : ok ? 0x8cff9f : C.green;
     this.zoneMat.color.set(col); this.wallMat.color.set(col); this.wallMat.opacity = 0.65 + 0.3 * Math.sin(this.t * 3);
-    this.pin.position.y = 5.2 + Math.sin(this.t * 2.5) * 0.35; this.pin.rotation.y = this.t * 1.5; this.pin.visible = !s.inZone;
+    this.pin.position.y = 5.2 + Math.sin(this.t * 2.5) * 0.35; this.pin.rotation.y = this.t * 1.5; this.pin.visible = s.inside < 2;
     for (const c of this.clouds) c.position.x += dt * 0.6;
     this.bits = this.bits.filter(b => { b.t -= dt; b.v.y -= 9.8 * dt; b.m.position.addScaledVector(b.v, dt); b.m.scale.setScalar(Math.min(1, Math.max(0.01, b.t))); if (b.t > 0) return true; this.level.remove(b.m); b.m.geometry.dispose(); return false; });
     this.camera(dt, menu);
@@ -296,6 +375,21 @@ export class View {
     this.sun.target.position.copy(p); this.sun.position.set(p.x + 34, p.y + 52, p.z - 26);
     this.sky.position.copy(this.cam.position); this.sea.position.x = p.x; this.sea.position.z = p.z;
     this.r.render(this.scene, this.cam);
+  }
+  // Kameranın baktığı nokta: çekici ile dorsenin arası
+  mid(back) {
+    const a = this.truck, b = this.sim.units[1].model, f = new THREE.Vector3(0, 0, -1), q = new THREE.Vector3(0, 0.0, -1.1).applyQuaternion(a.quaternion);
+    return q.add(f.applyQuaternion(b.quaternion).multiplyScalar(back - 1.1));
+  }
+  // Egzoz dumanı; hasar arttıkça motordan koyu duman çıkar
+  smoke(dt, menu) {
+    const s = this.sim, hurt = s.damage > 0.5; this.puffT -= dt;
+    if (this.puffT <= 0 && !menu && (hurt || s.engineLoad > 0.3)) {
+      this.puffT = hurt ? 0.07 : 0.12;
+      const side = Math.random() < 0.5 ? -1 : 1, p = (hurt ? new THREE.Vector3(side * 0.5, 1.2, 3.2) : new THREE.Vector3(side * 1.05, 3.0, 0.72)).applyQuaternion(this.truck.quaternion).add(this.truck.position);
+      const m = new THREE.Mesh(this.puffGeo, new THREE.MeshBasicMaterial({ color: hurt ? 0x3a3740 : 0x8d8790, transparent: true, depthWrite: false })); m.position.copy(p); this.level.add(m); this.puffs.push({ m, t: 0, k: hurt ? 1.5 : 0.7 });
+    }
+    this.puffs = this.puffs.filter(p => { p.t += dt; const a = p.t / (1.1 * p.k); p.m.position.y += dt * 1.8; p.m.scale.setScalar((0.1 + a * 0.55) * p.k); p.m.material.opacity = 0.4 * (1 - a); if (a < 1) return true; this.level.remove(p.m); p.m.material.dispose(); return false; });
   }
   camera(dt, menu) {
     // Menüde kamyon, soldaki panelin yanında kalan boşluğa ortalanır
@@ -305,20 +399,20 @@ export class View {
     const yaw = Math.abs(f.y) > 0.9 ? this.camYaw : Math.atan2(f.x, f.z);
     let d = yaw - this.camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.camYaw += this.snap ? d : d * (1 - Math.exp(-dt * 3));
-    const want = new THREE.Vector3(), look = t.position.clone();
+    const want = new THREE.Vector3(), long = this.sim.rig === 'cift', back = long ? 7 : 3.4, look = t.position.clone().addScaledVector(this.mid(back), 1);
     this.truck.userData.cab.visible = true; let k = 7, up = 0;
-    if (menu) { const a = this.t * 0.12 + 2.4; want.set(Math.sin(a) * 13, 5.2, Math.cos(a) * 13).add(look); look.y += 0.5; }
+    if (menu) { const a = this.t * 0.12 + 2.4; want.set(Math.sin(a) * 15, 6, Math.cos(a) * 15).add(look); look.y += 0.5; }
     else if (this.mode === 2) {
       this.truck.userData.cab.visible = false;
-      want.set(0, 2.05, 3.7).applyQuaternion(t.quaternion).add(t.position);
-      look.copy(new THREE.Vector3(Math.sin(-o.yaw) * 12, 0.9 - o.pitch * 8, 3.7 + Math.cos(o.yaw) * 12).applyQuaternion(t.quaternion).add(t.position)); k = 999;
+      want.set(0, 2.25, 2.9).applyQuaternion(t.quaternion).add(t.position);
+      look.copy(new THREE.Vector3(Math.sin(-o.yaw) * 12, 1.0 - o.pitch * 8, 2.9 + Math.cos(o.yaw) * 12).applyQuaternion(t.quaternion).add(t.position)); k = 999;
     } else if (this.mode === 1) {
-      const a = this.camYaw + o.yaw; up = a; want.set(-Math.sin(a) * 0.5, 27 * o.zoom, -Math.cos(a) * 0.5).add(look);
+      const a = this.camYaw + o.yaw; up = a; want.set(-Math.sin(a) * 0.5, (long ? 40 : 33) * o.zoom, -Math.cos(a) * 0.5).add(look);
       look.x += Math.sin(a) * 2; look.z += Math.cos(a) * 2; want.x += Math.sin(a) * 2; want.z += Math.cos(a) * 2;
     } else {
-      const a = this.camYaw + o.yaw, e = 0.42 + o.pitch, r = 14.5 * o.zoom * (this.cam.aspect < 1 ? 1.25 : 1);
+      const a = this.camYaw + o.yaw, e = 0.46 + o.pitch, r = (long ? 23 : 18.5) * o.zoom * (this.cam.aspect < 1 ? 1.25 : 1);
       want.set(-Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r + 1.2, -Math.cos(a) * Math.cos(e) * r).add(look);
-      look.x += Math.sin(a) * 2.5; look.z += Math.cos(a) * 2.5; look.y += 1.2;
+      look.x += Math.sin(a) * 4; look.z += Math.cos(a) * 4; look.y += 1.2;
     }
     want.y = Math.max(want.y, WATER + 2);
     const e = this.snap || k > 100 ? 1 : 1 - Math.exp(-dt * k);

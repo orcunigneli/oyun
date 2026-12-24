@@ -5,12 +5,14 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = t => t * t * (3 - 2 * t);
 
 export class Track {
-  constructor() {
+  // behind: başlangıçta çekicinin arkasında kalan yol (dorse için yer)
+  constructor(behind = 11) {
     this.x = 0; this.y = 0; this.z = 0; this.yaw = 0;
     this.w = 7; this.bank = 0;
     this.ribbons = []; this.objects = []; this.path = [];
     this.current = null; this.zoneData = null;
-    this.start = { x: 0, y: 0, z: 6.5, yaw: 0 };
+    this.start = { x: 0, y: 0, z: behind, yaw: 0 };
+    this.road(behind - 5); this.path = [];
   }
   // İmlece göre (sağ, ileri) noktasının dünya konumu
   at(x, z, y = 0) {
@@ -83,21 +85,21 @@ export class Track {
     this.ribbons.push(...rib);
     return this;
   }
-  seesaw(len = 15, h = 1) {
+  seesaw(len = 20, h = 1) {
     this.end();
     const p = this.at(0, len / 2, h);
     this.objects.push({ kind: 'seesaw', ...p, yaw: this.yaw, len, h, w: 5 });
     this.move(len); this.mark();
     return this;
   }
-  lift(len = 14, dh = 5) {
+  lift(len = 18, dh = 5) {
     this.end();
     const p = this.at(0, len / 2);
     this.objects.push({ kind: 'lift', ...p, yaw: this.yaw, len: len - 0.2, w: 6, dh });
-    // Deneme sürücüsü ortada durup yükselmeyi bekler (arka dingil ortadan 2.65 m geride)
-    this.move(len / 2 - 2.65); this.mark();
+    // Deneme sürücüsü ortada durup yükselmeyi bekler (çekicinin arka dingili ortadan 1.85 m ileride)
+    this.move(len / 2 + 1.85); this.mark();
     Object.assign(this.path[this.path.length - 1], { wait: dh, waitY: this.y + dh });
-    this.move(len / 2 + 2.65); this.mark();
+    this.move(len / 2 - 1.85); this.mark();
     this.y += dh;
     return this;
   }
@@ -108,7 +110,7 @@ export class Track {
   }
   way(x, z, rev = false) { const p = this.at(x, z); this.path.push({ ...p, rev }); return this; }
   // Park yeri. dir: true ise ok yönüne bakmak gerekir
-  zone(x, z, rot = 0, { dir = false, w = 3.6, l = 11 } = {}) {
+  zone(x, z, rot = 0, { dir = false, w = 3.9, l = 13.4 } = {}) {
     this.zoneData = { ...this.at(x, z), yaw: this.yaw - rot * RAD, w, l, dir };
     return this;
   }

@@ -1,51 +1,60 @@
 // Deneme sürücüsü: her bölümü kendi başına oynar ve bitirilebildiğini kontrol eder.
 // Çalıştırmak için: node tests/bot.mjs [bölüm no] [-v]
-import { initPhysics, Sim, DT, rot } from '../src/sim.js';
+import { initPhysics, Sim, DT, CFG, UNITS, RIGS, rot } from '../src/sim.js';
 import { LEVELS } from '../src/levels.js';
 
-export function makeBot(sim, speedLimit) {
-  const pts = [...sim.track.path], z = sim.track.zoneData;
+const AXLE = -1.3, BASE = 3.3; // çekicinin arka dingili ve dingil aralığı
+// Çekici merkezine göre bütün tekerleklerin orta noktası
+const middle = { tir: -3.15, cift: (2.0 + (-1.1 - 8.2 - 5.3)) / 2 };
+
+export function makeBot(sim, limit) {
+  const pts = [...sim.track.path], z = sim.track.zoneData, off = AXLE - middle[sim.rig];
   if (!pts.at(-1).rev) { // yolun sonunu park yerine bağla
     const s = Math.sin(z.yaw), c = Math.cos(z.yaw);
-    for (let i = pts.length; i--;) if ((pts[i].x - z.x) * s + (pts[i].z - z.z) * c > -3) pts.splice(i, 1); else break;
-    pts.push({ x: z.x - s * 2.65, z: z.z - c * 2.65 });
+    for (let i = pts.length; i--;) if ((pts[i].x - z.x) * s + (pts[i].z - z.z) * c > off - 0.5) pts.splice(i, 1); else break;
+    pts.push({ x: z.x + s * off, z: z.z + c * off });
   }
   let i = 0;
   return () => {
     const p = sim.truck.translation(), q = sim.truck.rotation();
-    const ax = rot(q, { x: 0, y: 0, z: -2.65 }), rx = p.x + ax.x, rz = p.z + ax.z;
+    const ax = rot(q, { x: 0, y: 0, z: AXLE }), rx = p.x + ax.x, rz = p.z + ax.z;
     const f = rot(q, { x: 0, y: 0, z: 1 }), h = Math.hypot(f.x, f.z), fx = f.x / h, fz = f.z / h;
     const local = t => { const dx = t.x - rx, dz = t.z - rz; return { f: dx * fx + dz * fz, r: -dx * fz + dz * fx, d: Math.hypot(dx, dz) }; };
     const rev = !!pts[i].rev, last = j => j === pts.length - 1 || !!pts[j + 1].rev !== rev;
-    const look = rev ? 4 : 5 + Math.abs(sim.speed) * 0.35;
-    if (pts[i].wait) { // asansör: dur ve yukarı çıkana kadar bekle
-      const l = local(pts[i]);
-      if (l.f < 1.5 && p.y < pts[i].waitY) return { throttle: 0, steer: 0, brake: true };
-    }
+    const look = rev ? 4 : 4.5 + Math.abs(sim.speed) * 0.35;
+    if (pts[i].wait && local(pts[i]).f < 0.6 && p.y < pts[i].waitY) return { throttle: 0, steer: 0, brake: true };
     while (!last(i) && !(pts[i].wait && p.y < pts[i].waitY) && local(pts[i]).d < look) i++;
     const l = local(pts[i]), dir = rev ? -1 : 1, left = l.f * dir;
-    if (last(i) && left < 0.3) { if (i < pts.length - 1) { if (Math.abs(sim.speed) < 0.3) i++; } return { throttle: 0, steer: 0, brake: true }; }
-    // hedef noktadan geçen yay
-    let end = left; for (let j = i; !last(j) && end < 60 && !pts[j].wait; j++) end += Math.hypot(pts[j + 1].x - pts[j].x, pts[j + 1].z - pts[j].z);
-    let ahead = i; while (!last(ahead) && Math.hypot(pts[ahead].x - rx, pts[ahead].z - rz) < 16) ahead++;
-    const bend = Math.abs(Math.atan2(local(pts[ahead]).r, Math.abs(local(pts[ahead]).f)));
-    const steer = Math.atan(5.75 * 2 * l.r / Math.max(l.d * l.d, 9)) ;
-    let want = Math.min(speedLimit(i, pts), bend > 0.15 ? 7.5 : 99, Math.sqrt(2 * 2.2 * Math.max(0, end - 0.2)) + 0.25);
-    if (rev) want = Math.min(want, 2.2);
+    if (last(i) && left < 0.3) { if (i < pts.length - 1 && Math.abs(sim.speed) < 0.3) i++; return { throttle: 0, steer: 0, brake: true }; }
+    let end = left; for (let j = i; !last(j) && end < 60 && !(pts[j].wait && p.y < pts[j].waitY); j++) end += Math.hypot(pts[j + 1].x - pts[j].x, pts[j + 1].z - pts[j].z);
+    let steer, bend = 0;
+    if (rev) { // geri giderken dorseyi çizgi üstünde tut
+      let k = i; while (!last(k)) k++; const a = pts[k], b = pts[k - 1], n = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / n, dz = (b.z - a.z) / n;
+      const tu = sim.units[1], tp = tu.b.translation(), tf = rot(tu.b.rotation(), { x: 0, y: 0, z: 1 }), bx = tp.x - tf.x * 6.1, bz = tp.z - tf.z * 6.1;
+      const e = -(bx - a.x) * dz + (bz - a.z) * dx, ang = (ux, uz, vx, vz) => Math.atan2(-ux * vz * -1 - uz * vx, ux * vx + uz * vz) * -1;
+      const head = (x, zz) => Math.atan2(-x * dz + zz * dx, x * dx + zz * dz), aT = head(tf.x, tf.z), g = head(fx, fz) - aT;
+      const gd = Math.max(-0.5, Math.min(0.5, 1.4 * (aT - Math.max(-0.35, Math.min(0.35, 0.12 * e)))));
+      steer = BASE * (g / 6.1 + 0.6 * (g - gd));
+    } else {
+      let ahead = i; while (!last(ahead) && Math.hypot(pts[ahead].x - rx, pts[ahead].z - rz) < 16) ahead++;
+      bend = Math.abs(Math.atan2(local(pts[ahead]).r, Math.abs(local(pts[ahead]).f)));
+      steer = Math.atan(BASE * 2 * l.r / Math.max(l.d * l.d, 9));
+    }
+    let want = Math.min(limit, bend > 0.15 ? 6.5 : 99, Math.sqrt(2 * 1.8 * Math.max(0, end - 0.2)) + 0.25);
+    if (rev) want = Math.min(want, 1.8);
     const e = want - sim.speed * dir;
-    const max = 0.62 + (0.25 - 0.62) * Math.min(1, Math.abs(sim.speed) / 13) ** 0.7;
-    return { steer: Math.max(-1, Math.min(1, steer / max)), throttle: dir * (e > 0 ? Math.min(1, e * 0.8) : Math.max(-1, e * 0.5) * (e < -0.4 ? 1 : 0)), brake: false };
+    const max = CFG.steerMax + (CFG.steerFast - CFG.steerMax) * Math.min(1, Math.abs(sim.speed) / 13) ** 0.7;
+    return { steer: Math.max(-1, Math.min(1, steer / max)), throttle: dir * (e > 0 ? Math.min(1, e * 0.8) : e < -0.4 ? Math.max(-1, e * 0.5) : 0), brake: false };
   };
 }
 // Bölüm başına hız sınırları (m/sn)
-export const LIMITS = [9, 6, 8, 5.5, 5, 6, 0, 7];
-export const limitFor = k => k === 6 ? () => 14 : () => LIMITS[k];
+export const LIMITS = [9, 5, 8, 5.5, 4.5, 8, 4, 5, 14, 7, 5];
 
-export function play(k, v = false, limit = limitFor(k)) {
+export function play(k, v = false, limit = LIMITS[k]) {
   const sim = new Sim(LEVELS[k]), bot = makeBot(sim, limit);
   for (let n = 0; n < 200 / DT && !sim.result; n++) {
     sim.step(bot());
-    if (v && n % 120 === 0) { const p = sim.truck.translation(); console.log(sim.time.toFixed(0), 'p', p.x.toFixed(1), p.y.toFixed(2), p.z.toFixed(1), 'v', sim.speed.toFixed(1), 'up', sim.up.y.toFixed(2), 'yük', sim.cargoOn, 'teker', sim.wheels.map(w => w.lost ? 'X' : w.contact ? 1 : 0).join(''), sim.inZone ? 'ALAN' : ''); }
+    if (v && n % 120 === 0) { const p = sim.truck.translation(); console.log(sim.time.toFixed(0), 'p', p.x.toFixed(1), p.y.toFixed(2), p.z.toFixed(1), 'v', sim.speed.toFixed(1), 'up', sim.units.map(u => u.up.y.toFixed(2)).join('/'), 'mafsal', sim.hitch.toFixed(2), 'yük', sim.cargoOn, 'hasar', sim.damage.toFixed(2), 'teker', sim.wheels.map(w => w.lost ? 'X' : w.contact ? 1 : 0).join(''), sim.inside); }
   }
   const r = sim.result; sim.free(); return r;
 }
@@ -54,8 +63,8 @@ if (globalThis.process?.argv[1]?.endsWith('bot.mjs')) {
   const only = process.argv[2] > 0 ? [process.argv[2] - 1] : LEVELS.map((_, i) => i), v = process.argv.includes('-v');
   let bad = 0;
   for (const k of only) {
-    const t = Date.now(), r = play(k, v); if (!r?.win) bad++;
-    console.log(r?.win ? 'GEÇTİ ' : 'KALDI ', k + 1, LEVELS[k].name, JSON.stringify(r), 'par', LEVELS[k].par, `(${Date.now() - t}ms)`);
+    const r = play(k, v); if (!r?.win) bad++;
+    console.log(r?.win ? 'GEÇTİ' : 'KALDI', k + 1, LEVELS[k].name, r ? (r.win ? `${r.stars} yıldız` : r.why) + `, süre ${r.time.toFixed(1)} / ${LEVELS[k].par}, yük ${r.cargo}/${r.total}, hasar ${r.damage.toFixed(2)}` : 'süre doldu');
   }
   process.exit(bad ? 1 : 0);
 }

@@ -4,10 +4,10 @@ import { View } from './view.js';
 import { Audio } from './audio.js';
 
 const $ = s => document.querySelector(s);
-const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit')) || {}; } catch { return {}; } })();
+const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit2')) || {}; } catch { return {}; } })();
 const audio = new Audio();
 let view, sim, cur = 0, state = 'menu', acc = 0, last = 0, doneAt = 0;
-const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0 };
+const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 
@@ -15,7 +15,7 @@ function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc =
 function show(s) {
   state = s; document.body.dataset.state = s;
   if (s === 'menu') {
-    $('#levels').innerHTML = LEVELS.map((l, i) => `<button data-l="${i}"><b>${i + 1}</b><span>${l.name}</span><em>${starRow(saves[i]?.stars || 0)}</em><small>${saves[i] ? 'En iyi ' + fmt(saves[i].time) : 'Oynanmadı'}</small></button>`).join('');
+    $('#levels').innerHTML = LEVELS.map((l, i) => `<button data-l="${i}"><b>${i + 1}</b><span>${l.name}${l.rig === 'cift' ? ' <u>2 römork</u>' : ''}</span><em>${starRow(saves[i]?.stars || 0)}</em><small>${saves[i] ? 'En iyi ' + fmt(saves[i].time) : 'Oynanmadı'}</small></button>`).join('');
     const total = LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0); $('#total').textContent = `${total} / ${LEVELS.length * 3} yıldız`;
   }
 }
@@ -25,9 +25,9 @@ function result() {
   $('#end').className = r.win ? 'win' : 'fail';
   $('#endT').textContent = r.win ? (r.stars === 3 ? 'Kusursuz park!' : 'Teslim edildi!') : r.why;
   $('#endS').innerHTML = r.win ? starRow(r.stars) : '';
-  $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full && !r.lost ? 'ok' : ''}">${r.lost ? 'Tekerlek koptu' : `Yük ${r.cargo} / ${r.total}`}</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli</li>`;
+  $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full && !r.lost ? 'ok' : ''}">${r.lost ? 'Tekerlek koptu' : `Yük ${r.cargo} / ${r.total}`}</li><li class="${r.damage < 0.01 ? 'ok' : ''}">Hasar %${Math.round(r.damage * 100)}</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Poster') ? 'Posterli tabelalara dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
   $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
-  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit', JSON.stringify(saves)); }
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit2', JSON.stringify(saves)); }
 }
 function input() {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
@@ -37,30 +37,33 @@ function input() {
     brake: !!k('Space'),
   };
 }
-let forced = null;
+let forced = null, stuck = 0;
 function advance(dt) {
   if (state === 'play' || state === 'end' || state === 'menu') {
     acc += Math.min(dt, 0.066);
     while (acc >= DT) { acc -= DT; sim.step(state === 'play' ? (forced ? forced() : input()) : { throttle: 0, steer: 0 }); }
   }
-  const p = sim.truck.translation();
+  const p = sim.truck.translation(), tryIn = input();
+  stuck = sim.damage > 0.2 && Math.abs(sim.speed) < 0.3 && tryIn.throttle ? stuck + dt : 0;
   for (const e of sim.events) {
     if (state === 'menu') continue; audio.event(e);
-    if (e.type === 'hit' || e.type === 'land') { const v = e.v / 6; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); if (e.v > 3.5) view.burst(p, 0xf3dfb6, 6, 3); }
+    if (e.type === 'crash' || e.type === 'land') { const v = e.v / 7; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); }
+    if (e.type === 'crash' && e.v > 2) { view.burst(e.p, 0xffc93c, 6, 4); view.burst(e.p, 0x8d8790, 7, 3); }
     if (e.type === 'splash') view.burst({ x: e.p.x, y: e.p.y + 1, z: e.p.z }, 0xe8fffb, 26, 8);
     if (e.type === 'win') for (const c of [0xffb928, 0xe5483d, 0x2a9d9a, 0xfffaf0]) view.burst({ x: p.x, y: p.y + 3, z: p.z }, c, 14, 8);
   }
   sim.events.length = 0;
   if (state === 'play' && sim.result) { doneAt += dt; if (doneAt > 1.1) { doneAt = 0; result(); } } else doneAt = 0;
   hud();
-  audio.engine(sim.speed, sim.engineLoad, sim.reversing, state === 'play' && !sim.result);
+  audio.engine(sim, state === 'play' && !sim.result, keys.has('KeyH') || touch.horn);
 }
 function hud() {
   if (state !== 'play') return;
   $('#time').textContent = fmt(sim.time); $('#cargo').textContent = `${sim.cargoOn} / ${sim.cargo.length}`; $('#cargo').parentElement.classList.toggle('bad', sim.cargoOn < sim.cargo.length);
   $('#kmh').textContent = Math.round(Math.abs(sim.speed) * 3.6);
   const lift = sim.lift && sim.lift.wait > 0 && sim.lift.t < 1;
-  const msg = sim.result ? '' : sim.wrongWay ? 'Ters yöndesin, oka göre park et' : sim.inZone ? (sim.hold ? 'Bekle…' : 'Dur!') : lift ? 'Yükseliyor, bekle…' : '';
+  const msg = sim.result ? '' : sim.wrongWay ? 'Ters yöndesin, oka göre park et' : sim.inZone ? (sim.hold ? 'Bekle…' : 'Dur!') : sim.inside > 1 ? `Tekerlek ${sim.inside} / ${sim.wheelCount}` : stuck > 3 ? 'Takıldın mı? R ile baştan başla' : lift ? 'Yükseliyor, bekle…' : '';
+  $('#dmg').textContent = `%${Math.round(sim.damage * 100)}`; $('#dmg').parentElement.classList.toggle('bad', sim.damage > 0.4);
   $('#msg').textContent = msg; $('#msg').style.setProperty('--p', Math.min(1, sim.hold / 1.5)); $('#msg').hidden = !msg;
   if (sim.time > 7) $('#hint').className = 'gone';
 }
