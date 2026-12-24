@@ -1,0 +1,104 @@
+import { initPhysics, Sim, DT } from './sim.js';
+import { LEVELS } from './levels.js';
+import { View } from './view.js';
+import { Audio } from './audio.js';
+
+const $ = s => document.querySelector(s);
+const saves = (() => { try { return JSON.parse(localStorage.getItem('devirme.kayit')) || {}; } catch { return {}; } })();
+const audio = new Audio();
+let view, sim, cur = 0, state = 'menu', acc = 0, last = 0, doneAt = 0;
+const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0 };
+const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
+
+function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc = 0; view.load(sim); }
+function show(s) {
+  state = s; document.body.dataset.state = s;
+  if (s === 'menu') {
+    $('#levels').innerHTML = LEVELS.map((l, i) => `<button data-l="${i}"><b>${i + 1}</b><span>${l.name}</span><em>${starRow(saves[i]?.stars || 0)}</em><small>${saves[i] ? 'En iyi ' + fmt(saves[i].time) : 'Oynanmadı'}</small></button>`).join('');
+    const total = LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0); $('#total').textContent = `${total} / ${LEVELS.length * 3} yıldız`;
+  }
+}
+function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.mode = 0; keys.clear(); show('play'); audio.start(); document.activeElement?.blur(); }
+function result() {
+  const r = sim.result, l = LEVELS[cur]; show('end');
+  $('#end').className = r.win ? 'win' : 'fail';
+  $('#endT').textContent = r.win ? (r.stars === 3 ? 'Kusursuz park!' : 'Teslim edildi!') : r.why;
+  $('#endS').innerHTML = r.win ? starRow(r.stars) : '';
+  $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full && !r.lost ? 'ok' : ''}">${r.lost ? 'Tekerlek koptu' : `Yük ${r.cargo} / ${r.total}`}</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli</li>`;
+  $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; localStorage.setItem('devirme.kayit', JSON.stringify(saves)); }
+}
+function input() {
+  const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
+  return {
+    throttle: Math.max(k('KeyW', 'ArrowUp'), touch.gas) - Math.max(k('KeyS', 'ArrowDown'), touch.brake),
+    steer: Math.max(k('KeyD', 'ArrowRight'), touch.r) - Math.max(k('KeyA', 'ArrowLeft'), touch.l),
+    brake: !!k('Space'),
+  };
+}
+let forced = null;
+function advance(dt) {
+  if (state === 'play' || state === 'end' || state === 'menu') {
+    acc += Math.min(dt, 0.066);
+    while (acc >= DT) { acc -= DT; sim.step(state === 'play' ? (forced ? forced() : input()) : { throttle: 0, steer: 0 }); }
+  }
+  const p = sim.truck.translation();
+  for (const e of sim.events) {
+    if (state === 'menu') continue; audio.event(e);
+    if (e.type === 'hit' || e.type === 'land') { const v = e.v / 6; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); if (e.v > 3.5) view.burst(p, 0xf3dfb6, 6, 3); }
+    if (e.type === 'splash') view.burst({ x: e.p.x, y: e.p.y + 1, z: e.p.z }, 0xe8fffb, 26, 8);
+    if (e.type === 'win') for (const c of [0xffb928, 0xe5483d, 0x2a9d9a, 0xfffaf0]) view.burst({ x: p.x, y: p.y + 3, z: p.z }, c, 14, 8);
+  }
+  sim.events.length = 0;
+  if (state === 'play' && sim.result) { doneAt += dt; if (doneAt > 1.1) { doneAt = 0; result(); } } else doneAt = 0;
+  hud();
+  audio.engine(sim.speed, sim.engineLoad, sim.reversing, state === 'play' && !sim.result);
+}
+function hud() {
+  if (state !== 'play') return;
+  $('#time').textContent = fmt(sim.time); $('#cargo').textContent = `${sim.cargoOn} / ${sim.cargo.length}`; $('#cargo').parentElement.classList.toggle('bad', sim.cargoOn < sim.cargo.length);
+  $('#kmh').textContent = Math.round(Math.abs(sim.speed) * 3.6);
+  const lift = sim.lift && sim.lift.wait > 0 && sim.lift.t < 1;
+  const msg = sim.result ? '' : sim.wrongWay ? 'Ters yöndesin, oka göre park et' : sim.inZone ? (sim.hold ? 'Bekle…' : 'Dur!') : lift ? 'Yükseliyor, bekle…' : '';
+  $('#msg').textContent = msg; $('#msg').style.setProperty('--p', Math.min(1, sim.hold / 1.5)); $('#msg').hidden = !msg;
+  if (sim.time > 7) $('#hint').className = 'gone';
+}
+function frame(t) {
+  const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t;
+  if (!window.__manual) { advance(dt); view.render(acc / DT, dt, state === 'menu'); }
+  requestAnimationFrame(frame);
+}
+const camera = () => { view.mode = (view.mode + 1) % 3; view.orbit.yaw = view.orbit.pitch = 0; view.snap = true; };
+const sound = () => { audio.start(); $('#snd').textContent = audio.toggle() ? 'Ses açık' : 'Ses kapalı'; };
+const pause = () => { if (state === 'play') show('pause'); else if (state === 'pause') show('play'); };
+
+addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && state === 'play') e.preventDefault();
+  if (e.repeat) return; keys.add(e.code);
+  if (e.code === 'KeyR' && state !== 'menu') play(cur); else if (e.code === 'KeyC' && state === 'play') camera();
+  else if (e.code === 'KeyM') sound(); else if (e.code === 'Escape' || e.code === 'KeyP') pause();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); for (const k in touch) touch[k] = 0; if (state === 'play' && sim.started) pause(); });
+$('#levels').onclick = e => { const b = e.target.closest('button'); if (b) play(+b.dataset.l); };
+$('#again').onclick = $('#restart').onclick = $('#pAgain').onclick = () => play(cur);
+$('#next').onclick = () => play(cur + 1);
+$('#resume').onclick = pause; $('#pauseB').onclick = pause; $('#camB').onclick = e => { camera(); e.currentTarget.blur(); };
+$('#toMenu').onclick = $('#pMenu').onclick = () => { load(cur); show('menu'); };
+$('#snd').onclick = sound; $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı';
+for (const b of document.querySelectorAll('[data-t]')) {
+  const k = b.dataset.t, set = v => e => { e.preventDefault(); touch[k] = v; b.classList.toggle('down', !!v); };
+  b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); set(1)(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(0));
+}
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+const cv = $('#c'); let drag = null;
+cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (!drag) return; const o = view.orbit; o.yaw -= (e.clientX - drag[0]) * 0.006; o.pitch = Math.max(-0.35, Math.min(0.95, o.pitch + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; });
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('wheel', e => { e.preventDefault(); view.orbit.zoom = Math.max(0.55, Math.min(2.2, view.orbit.zoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+
+try {
+  await initPhysics(); view = new View(cv); load(0); show('menu'); $('#load').remove(); requestAnimationFrame(frame);
+  window.__oyun = { play, advance, get sim() { return sim; }, view, set forced(f) { forced = f; }, get state() { return state; }, acc: () => acc / DT };
+} catch (e) { console.error(e); $('#load').textContent = 'Oyun açılamadı. Tarayıcın 3B grafikleri desteklemiyor olabilir. Chrome veya Edge ile dene.'; }

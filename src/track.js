@@ -1,0 +1,137 @@
+// Yol kurucu: bölümler buradaki komutlarla (road, turn, gap...) parça parça çizilir.
+// x: sağa doğru, z: ileri doğru (metre). Kamyonun ileri yönü yaw=0 iken +Z'dir.
+const RAD = Math.PI / 180;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+
+export class Track {
+  constructor() {
+    this.x = 0; this.y = 0; this.z = 0; this.yaw = 0;
+    this.w = 7; this.bank = 0;
+    this.ribbons = []; this.objects = []; this.path = [];
+    this.current = null; this.zoneData = null;
+    this.start = { x: 0, y: 0, z: 6.5, yaw: 0 };
+  }
+  // İmlece göre (sağ, ileri) noktasının dünya konumu
+  at(x, z, y = 0) {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    return { x: this.x + s * z - c * x, y: this.y + y, z: this.z + c * z + s * x };
+  }
+  sample(extra = {}) {
+    if (!this.current) { this.current = { kind: 'road', pts: [] }; this.ribbons.push(this.current); }
+    this.current.pts.push({ x: this.x, y: this.y, z: this.z, yaw: this.yaw, w: this.w, bank: this.bank, ...extra });
+  }
+  mark(rev = false) { this.path.push({ x: this.x, y: this.y, z: this.z, rev }); }
+  end() { this.current = null; return this; }
+
+  road(len, { dh = 0, w = this.w, bank = this.bank, shape = 'smooth' } = {}) {
+    const a = { x: this.x, y: this.y, z: this.z, w: this.w, bank: this.bank };
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
+    if (!this.current) this.sample();
+    const n = Math.max(1, Math.round(len));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      this.x = a.x + s * len * t; this.z = a.z + c * len * t;
+      this.y = a.y + dh * (shape === 'kick' ? t * t : shape === 'linear' ? t : smooth(t));
+      this.w = lerp(a.w, w, smooth(t)); this.bank = lerp(a.bank, bank, smooth(t));
+      this.sample(); this.mark();
+    }
+    return this;
+  }
+  // deg > 0 sağa, deg < 0 sola
+  turn(deg, r = 18, { dh = 0 } = {}) {
+    const dir = Math.sign(deg), ang = Math.abs(deg) * RAD, y0 = this.y, yaw0 = this.yaw;
+    const cen = this.at(dir * r, 0);
+    if (!this.current) this.sample();
+    const n = Math.max(3, Math.round(ang * r / 1.2));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      this.yaw = yaw0 - dir * ang * t;
+      this.x = cen.x + Math.cos(this.yaw) * dir * r;
+      this.z = cen.z - Math.sin(this.yaw) * dir * r;
+      this.y = y0 + dh * smooth(t);
+      this.sample(); this.mark();
+    }
+    return this;
+  }
+  move(len, dh = 0) { const p = this.at(0, len, dh); this.x = p.x; this.y = p.y; this.z = p.z; return this; }
+  gap(len, dh = 0) { this.end(); this.move(len, dh); this.mark(); return this; }
+
+  // Geniş alan (park yeri)
+  lot(len, w, { path = true } = {}) {
+    const w0 = this.w;
+    this.move(0.05); this.w = w; this.sample({ lot: true });
+    const n = Math.round(len / 2), p0 = { x: this.x, z: this.z };
+    for (let i = 1; i <= n; i++) {
+      this.x = p0.x + Math.sin(this.yaw) * len * i / n; this.z = p0.z + Math.cos(this.yaw) * len * i / n;
+      this.sample({ lot: true }); if (path) this.mark();
+    }
+    this.move(0.05); this.w = w0;
+    return this;
+  }
+  // Tekerlekler için iki ince ray
+  rails(len, { dh = 0, w = 1.05 } = {}) {
+    this.end();
+    const p0 = { x: this.x, y: this.y, z: this.z }, n = Math.round(len);
+    const rib = [-1, 1].map(() => ({ kind: 'rail', pts: [] }));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      this.x = p0.x; this.y = p0.y; this.z = p0.z; this.move(len * t, dh * smooth(t));
+      [-1, 1].forEach((s, k) => { const p = this.at(s * 1.0, 0); rib[k].pts.push({ ...p, yaw: this.yaw, w, bank: 0 }); });
+      this.mark();
+    }
+    this.ribbons.push(...rib);
+    return this;
+  }
+  seesaw(len = 15, h = 1) {
+    this.end();
+    const p = this.at(0, len / 2, h);
+    this.objects.push({ kind: 'seesaw', ...p, yaw: this.yaw, len, h, w: 5 });
+    this.move(len); this.mark();
+    return this;
+  }
+  lift(len = 14, dh = 5) {
+    this.end();
+    const p = this.at(0, len / 2);
+    this.objects.push({ kind: 'lift', ...p, yaw: this.yaw, len: len - 0.2, w: 6, dh });
+    // Deneme sürücüsü ortada durup yükselmeyi bekler (arka dingil ortadan 2.65 m geride)
+    this.move(len / 2 - 2.65); this.mark();
+    Object.assign(this.path[this.path.length - 1], { wait: dh, waitY: this.y + dh });
+    this.move(len / 2 + 2.65); this.mark();
+    this.y += dh;
+    return this;
+  }
+  put(kind, x, z, opt = {}) {
+    const p = this.at(x, z, opt.y || 0);
+    this.objects.push({ ...opt, kind, ...p, yaw: this.yaw - (opt.rot || 0) * RAD });
+    return this;
+  }
+  way(x, z, rev = false) { const p = this.at(x, z); this.path.push({ ...p, rev }); return this; }
+  // Park yeri. dir: true ise ok yönüne bakmak gerekir
+  zone(x, z, rot = 0, { dir = false, w = 3.6, l = 11 } = {}) {
+    this.zoneData = { ...this.at(x, z), yaw: this.yaw - rot * RAD, w, l, dir };
+    return this;
+  }
+}
+
+// Şeridi üçgenlere çevirir (fizik ve görüntü aynı şekli kullanır)
+export function ribbonMesh(pts, thick = 0.8) {
+  const v = [], top = [], side = [];
+  for (const p of pts) {
+    const rx = -Math.cos(p.yaw), rz = Math.sin(p.yaw), cb = Math.cos(p.bank * RAD), sb = Math.sin(p.bank * RAD);
+    const h = p.w / 2;
+    for (const [s, d] of [[-1, 0], [1, 0], [-1, thick], [1, thick]])
+      v.push(p.x + rx * s * h * cb, p.y - s * h * sb - d, p.z + rz * s * h * cb);
+  }
+  const n = pts.length;
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 4, b = a + 4;
+    top.push(a, b + 1, b, a, a + 1, b + 1);
+    side.push(a + 2, b + 2, b + 3, a + 2, b + 3, a + 3); // alt
+    side.push(a, b, b + 2, a, b + 2, a + 2);             // sol
+    side.push(a + 1, b + 3, b + 1, a + 1, a + 3, b + 3); // sağ
+  }
+  const e = (n - 1) * 4;
+  side.push(0, 2, 3, 0, 3, 1, e, e + 3, e + 2, e, e + 1, e + 3);
+  return { v: new Float32Array(v), top, side };
+}

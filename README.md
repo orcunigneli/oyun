@@ -1,0 +1,32 @@
+# Devirme!
+
+Kamyonla yük taşıyıp engelleri geçtiğin ve düzgünce park ettiğin 3B tarayıcı oyunu. Three.js (görüntü) ve Rapier (fizik) ile yapıldı.
+
+**Oyna:** https://orcunigneli.github.io/oyun/
+
+## Kontroller
+
+| Tuş | İş |
+| --- | --- |
+| W A S D veya oklar | Gaz, direksiyon, fren ve geri |
+| Boşluk | El freni |
+| C | Kamera: arkadan, yukarıdan, sürücü gözü |
+| R | Bölümü baştan başlat |
+| P veya Esc | Durdur |
+| M | Ses |
+
+Telefonda ekrandaki düğmeler çıkar.
+
+## Dosyalar
+
+- `src/levels.js`: bölümler (yol, engeller, yük, hedef süre)
+- `src/sim.js`: fizik ve kurallar. Kamyonun ayarları en üstte `TRUCK_CFG` içinde
+- `src/track.js`: yol kurma komutları
+- `src/view.js`: modeller, ışık, kamera
+- `src/audio.js`: sesler
+- `src/main.js`: menü ve oyun döngüsü
+- `lib/`: Three.js 0.188.0 ve Rapier 0.21.0 (kendi lisanslarıyla)
+
+Derleme adımı yok. Bilgisayarda denemek için klasörde `npx http-server` çalıştır.
+
+`node tests/bot.mjs` bütün bölümleri otomatik oynar ve bitirilebildiklerini kontrol eder.

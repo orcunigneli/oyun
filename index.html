@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Devirme! Kamyonla yük taşıma ve park oyunu</title>
+<meta name="description" content="Yükü düşürmeden, kamyonu devirmeden engelleri geç ve park et.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><g transform='rotate(-14 16 16)'><path fill='%232a9d9a' d='M2 9h17v12H2z'/><path fill='%23ffb928' d='M20 12h6l4 5v4H20z'/><circle cx='8' cy='23' r='3.5' fill='%232c2b3a'/><circle cx='24' cy='23' r='3.5' fill='%232c2b3a'/></g></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body data-state="load">
+<canvas id="c"></canvas>
+<p id="load">Kamyon hazırlanıyor…</p>
+
+<main id="menu">
+  <header><h1>Devirme!</h1><p>Yükü düşürme, kamyonu yatırma, düzgün park et.</p></header>
+  <div id="levels"></div>
+  <footer><span id="total"></span><button id="snd" class="link"></button></footer>
+  <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> veya oklar: sür &nbsp; <kbd>Boşluk</kbd> el freni &nbsp; <kbd>C</kbd> kamera &nbsp; <kbd>R</kbd> baştan &nbsp; Fareyle sürükle: etrafa bak</p>
+</main>
+
+<div id="hud">
+  <div class="bar"><strong id="lv"></strong><span>Süre <b id="time"></b></span><span>Yük <b id="cargo"></b></span></div>
+  <div class="btns"><button id="camB">Kamera</button><button id="restart">Baştan</button><button id="pauseB">Durdur</button></div>
+  <p id="hint"></p><p id="msg" hidden></p>
+  <div class="speed"><b id="kmh">0</b> km/sa</div>
+  <div class="pad left"><button data-t="l" aria-label="Sola">◀</button><button data-t="r" aria-label="Sağa">▶</button></div>
+  <div class="pad right"><button data-t="brake">Fren<br>Geri</button><button data-t="gas">Gaz</button></div>
+</div>
+
+<section id="end" class="win"><h2 id="endT"></h2><div id="endS" class="stars"></div><ul id="endD"></ul><div class="row"><button id="next">Sonraki bölüm</button><button id="again">Tekrar dene</button><button id="toMenu" class="link">Bölümler</button></div></section>
+<section id="pause"><h2>Mola</h2><div class="row"><button id="resume">Devam et</button><button id="pAgain">Baştan başla</button><button id="pMenu" class="link">Bölümler</button></div></section>
+</body>
+</html>
