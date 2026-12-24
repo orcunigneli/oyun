@@ -1,6 +1,6 @@
 // Telefona kurulum ve internetsiz oynama. Dosya adlarının sonundaki sürüm numarası (?v=) sayesinde
 // her sürüm yalnızca kendi dosyalarıyla çalışır. V ve FILES satırını surum.mjs yazar.
-const V = '239fa84bfd', FILES = ['style.css', 'lib/rapier.mjs', 'lib/three.min.js', 'src/audio.js', 'src/config.js', 'src/isim.js', 'src/levels.js', 'src/main.js', 'src/scores.js', 'src/sim.js', 'src/track.js', 'src/view.js'];
+const V = 'bbcc7566b0', FILES = ['style.css', 'lib/rapier.mjs', 'lib/three.min.js', 'src/audio.js', 'src/config.js', 'src/isim.js', 'src/levels.js', 'src/main.js', 'src/scores.js', 'src/sim.js', 'src/track.js', 'src/view.js'];
 const KEEP = 'devirme-' + V, SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(KEEP).then(c => c.addAll([...SHELL, ...FILES.map(f => `${f}?v=${V}`)].map(u => new Request(u, { cache: 'reload' }))))); });
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('devirme') && n !== KEEP).map(n => caches.delete(n)))).then(() => clients.claim())));

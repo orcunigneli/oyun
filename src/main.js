@@ -18,7 +18,9 @@ const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
 const fmt = x => { const t = Math.round(x * 1000); return `${Math.floor(t / 60000)}:${(t % 60000 / 1000).toFixed(3).padStart(6, '0')}`; };
 const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 
-function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc = 0; view.load(sim); }
+function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc = 0;
+  sim.step({ throttle: 0, steer: 0 }); // 120 Hz ve üstü ekranlarda ilk kare fizik adımından önce gelebilir; bütün değerler baştan dolu olsun
+  view.load(sim); }
 function show(s) {
   state = s; document.body.dataset.state = s; letGo(); if (TOUCH) localStorage.setItem('devirme.acik', s === 'play' && !document.hidden ? '1' : '');
   if (s === 'menu') {
@@ -72,7 +74,7 @@ function advance(dt) {
   const p = sim.truck.translation(), tryIn = input();
   stuck = sim.damage > 0.2 && Math.abs(sim.speed) < 0.3 && tryIn.throttle ? stuck + dt : 0;
   for (const e of sim.events) {
-    if (state === 'menu' || state === 'load') continue; audio.event(e);
+    if (state === 'menu' || state === 'load') continue; try { audio.event(e); } catch (x) { console.error(x); }
     if (e.type === 'crash' || e.type === 'land') { const v = e.v / 7; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); }
     if (e.type === 'crash' && e.v > 2) { if (document.body.classList.contains('touch')) navigator.vibrate?.(Math.min(120, e.v * 15)); view.burst(e.p, 0xffc93c, 6, 4); view.burst(e.p, 0x8d8790, 7, 3); }
     if (e.type === 'glass') view.shatter(e.it);
@@ -82,7 +84,7 @@ function advance(dt) {
   sim.events.length = 0;
   if (state === 'play' && sim.result) { doneAt += dt; if (doneAt > 1.1) { doneAt = 0; result(); } } else doneAt = 0;
   hud();
-  audio.engine(sim, state === 'play' && !sim.result, keys.has('KeyH') || touch.horn);
+  try { audio.engine(sim, state === 'play' && !sim.result, keys.has('KeyH') || touch.horn); } catch (x) { console.error(x); } // ses hatası oyunu durdurmasın
 }
 const nearTrain = () => { const k = sim.track.crossing, p = sim.truck.translation(); return Math.hypot(p.x - k.x, p.z - k.z) < 32; };
 function hud() {
@@ -107,7 +109,7 @@ function broke(e) {
   lost = true; trouble(String(e?.message || e).slice(0, 120));
 }
 function trouble(why) { show('stop'); $('#why').textContent = why; }
-const light = v => { localStorage.setItem('devirme.hafif', v ? '1' : ''); };
+const light = v => { localStorage.setItem('devirme.hafif2', v ? '1' : ''); };
 function onLost(e) { e.preventDefault(); if (lost) return; lost = true; light(true); trouble('Telefonun ekran kartı görüntüyü bıraktı.'); }
 const camera = () => { view.setMode((view.mode + 1) % 3); };
 const labels = () => { $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı'; };
@@ -151,7 +153,7 @@ $('#again').onclick = $('#restart').onclick = $('#pAgain').onclick = () => play(
 $('#next').onclick = () => play(cur + 1);
 $('#resume').onclick = pause; $('#pauseB').onclick = pause; $('#camB').onclick = e => { camera(); e.currentTarget.blur(); };
 $('#reload').onclick = () => location.reload();
-$('#gfx').textContent = localStorage.getItem('devirme.hafif') ? 'Görüntü: hafif' : 'Görüntü: normal'; $('#gfx').onclick = () => { light(!localStorage.getItem('devirme.hafif')); location.reload(); };
+$('#gfx').textContent = localStorage.getItem('devirme.hafif2') ? 'Görüntü: hafif' : 'Görüntü: normal'; $('#gfx').onclick = () => { light(!localStorage.getItem('devirme.hafif2')); location.reload(); };
 $('#toMenu').onclick = $('#pMenu').onclick = () => { load(cur); show('menu'); };
 document.addEventListener('visibilitychange', () => { tune(); if (document.hidden) { localStorage.setItem('devirme.acik', ''); if (state === 'play') pause(); } });
 addEventListener('pagehide', () => localStorage.setItem('devirme.acik', ''));
@@ -175,7 +177,7 @@ try {
   // Geçen sefer oyun oynanırken kapanmadan yok olduysa (donma, çökme) bu sefer hafif görüntüyle açılır
   if (TOUCH && localStorage.getItem('devirme.acik')) { light(true); localStorage.setItem('devirme.acik', ''); $('#gfx').textContent = 'Görüntü: hafif'; }
   cv.addEventListener('webglcontextlost', onLost);
-  await initPhysics(); view = new View(cv, !!localStorage.getItem('devirme.hafif')); view.paint = garage.paint; load(0); requestAnimationFrame(frame);
+  await initPhysics(); view = new View(cv, !!localStorage.getItem('devirme.hafif2')); view.paint = garage.paint; load(0); requestAnimationFrame(frame);
   // Tarayıcılar sese ancak bir tıklamadan sonra izin verir; bu yüzden önce "Başla" düğmesi çıkar
   $('#load').innerHTML = '<form><b>Devirme!</b><label>Adın <input id="name" maxlength="16" required autocomplete="nickname" placeholder="Sıralamada görünür"></label><p id="bad" role="alert" hidden></p><button id="go">Başla</button></form>'; $('#name').value = skor.player();
   $('#load form').onsubmit = async e => { e.preventDefault(); const go = $('#go'); if (go.disabled) return; go.disabled = true; go.textContent = 'Bakılıyor…'; $('#bad').hidden = true; audio.start(); wide(); // izinler tıklama anında istenmeli

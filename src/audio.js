@@ -67,10 +67,11 @@ export class Audio {
   // Her karede: devir, vites, yük, yuvarlanma, lastik ve hava freni
   engine(s, active, horn) {
     if (!this.ctx) return; const t = this.ctx.currentTime, dt = Math.min(0.1, Math.max(0.001, t - this.prevT)), v = Math.abs(s.speed); this.prevT = t;
-    const set = (p, x, k = 0.06) => p.setTargetAtTime(x, t, k);
+    const set = (p, x, k = 0.06) => { if (Number.isFinite(x)) p.setTargetAtTime(x, t, k); };
+    if (!Number.isFinite(this.ld + this.rev)) { this.ld = 0; this.rev = 16; } // bozuk bir sayı kalıcı olmasın
     if (this.gear < 4 && v > TOPS[this.gear] * 0.93) { this.gear++; this.shift = 0.32; } else if (this.gear > 0 && v < TOPS[this.gear - 1] * 0.6) { this.gear--; this.shift = 0.2; }
     this.shift = Math.max(0, this.shift - dt);
-    const on = active && this.shift === 0 ? Math.min(1, s.engineLoad ** 0.7 * 1.1) : 0; this.ld += (on - this.ld) * Math.min(1, dt * (on > this.ld ? 7 : 11));
+    const on = active && this.shift === 0 ? Math.min(1, (s.engineLoad || 0) ** 0.7 * 1.1) : 0; this.ld += (on - this.ld) * Math.min(1, dt * (on > this.ld ? 7 : 11));
     this.still = v < 0.3 && !on ? (this.still || 0) + dt : 0; // beklerken rölanti iyice kısılır
     // Tur frekansı: boşta 16, tam devirde 28. Traktör gibi tek tek vurmaz, uğultu incelip kalınlaşır
     const inGear = Math.min(1, v / TOPS[this.gear]), want = 15.5 + 12 * inGear + this.ld * 4 * (1 - inGear) + Math.sin(t * 2.3) * 0.12 + Math.sin(t * 5.1) * 0.08;

@@ -89,7 +89,7 @@ export class Sim {
     this.items = [];   // hareketli nesneler (görüntü bunları izler)
     this.events = [];  // ses ve efektler için
     this.time = 0; this.clock = 0; this.run = 0; this.started = false;
-    this.steer = 0; this.speed = 0; this.skid = 0; this.hold = 0; this.flip = 0; this.short = 0;
+    this.steer = 0; this.speed = 0; this.skid = 0; this.hold = 0; this.flip = 0; this.short = 0; this.engineLoad = 0; this.braking = this.reversing = false; this.cargoOn = 0;
     this.result = null; this.damage = 0; this.inside = 0; this.glass = []; this.loosen = [];
     this.lifts = []; this.movers = []; this.gust = 0;
     this.buildTrack();
