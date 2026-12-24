@@ -2,15 +2,13 @@ import { initPhysics, Sim, DT } from './sim.js';
 import { LEVELS } from './levels.js';
 import { View, PAINTS } from './view.js';
 import { Audio } from './audio.js';
+import * as skor from './scores.js';
 
 const $ = s => document.querySelector(s);
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 // Yollar değiştiğinde yıldızlar kalır, en iyi süreler yeniden başlar
-const saves = read('devirme.kayit6', null) || Object.fromEntries(Object.entries(read('devirme.kayit5', {})).map(([k, v]) => [k, { stars: v.stars }]));
-const garage = { gold: 0, owned: [0], paint: 0, day: '', ...read('devirme.garaj', {}) };
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const daily = () => { const d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) * 7 % LEVELS.length); };
-const DAILY = 25; // günün görevinin ödülü
+const saves = read('devirme.kayit7', null) || Object.fromEntries(Object.entries(read('devirme.kayit6', null) || read('devirme.kayit5', {})).map(([k, v]) => [k, { stars: v.stars }]));
+const garage = { owned: [0], paint: 0, ...read('devirme.garaj', {}) }, stars = () => LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0);
 const audio = new Audio();
 let view, sim, cur = 0, state = 'load', acc = 0, last = 0, doneAt = 0;
 const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
@@ -22,31 +20,37 @@ function show(s) {
   state = s; document.body.dataset.state = s;
   if (s === 'menu') {
     $('#levels').innerHTML = LEVELS.map((l, i) => `<button data-l="${i}"><b>${i + 1}</b><span>${l.name}${l.rig === 'cift' ? ' <u>2 römork</u>' : ''}</span><em>${starRow(saves[i]?.stars || 0)}</em><small>${saves[i]?.time ? 'En iyi ' + fmt(saves[i].time) : saves[i] ? 'Yolu yenilendi' : 'Oynanmadı'}</small></button>`).join('');
-    const total = LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0); $('#total').textContent = `${total} / ${LEVELS.length * 3} yıldız`;
-    const d = daily(), done = garage.day === today(); $('#daily').innerHTML = `<b>Günün görevi</b><span>${done ? 'Tamamlandı, yarın yenisi gelir.' : `${d + 1}. ${LEVELS[d].name} bölümünü 3 yıldızla bitir`}</span><em>${done ? '✓' : `+${DAILY} altın`}</em>`; $('#daily').dataset.l = d; $('#daily').disabled = done;
+    $('#total').textContent = `${stars()} / ${LEVELS.length * 3} yıldız`;
+    $('#who').textContent = skor.player(); $('#pick').value = cur; drawBoard();
     drawGarage();
   }
   tune();
 }
-function drawGarage() {
-  $('#gold').textContent = garage.gold;
-  $('#paints').innerHTML = PAINTS.map((p, i) => { const own = garage.owned.includes(i), hex = c => '#' + c.toString(16).padStart(6, '0'); return `<button data-p="${i}" class="${i === garage.paint ? 'on' : ''}" ${!own && garage.gold < p.cost ? 'disabled' : ''} title="${p.name}"><i style="background:linear-gradient(90deg, ${hex(p.cab)} 45%, ${hex(p.bed)} 45%)"></i><span>${p.name}</span><small>${i === garage.paint ? 'Seçili' : own ? 'Senin' : p.cost + ' altın'}</small></button>`; }).join('');
+// Sıralama tablosu; isimler başkalarından geldiği için düz yazı olarak basılır
+const best = {};
+function fillBoard(box, list, n) {
+  const me = skor.id(), at = list.findIndex(x => x.id === me), rows = list.slice(0, n).map((x, i) => [i, x]); if (at >= n) rows.push([at, list[at]]);
+  box.replaceChildren(...rows.map(([i, x]) => { const li = document.createElement('li'); li.className = x.id === me ? 'me' : ''; for (const t of [`${i + 1}.`, String(x.n).slice(0, 16), `${x.c}/${x.a}`, fmt(x.t)]) { const c = document.createElement('span'); c.textContent = t; li.append(c); } return li; }));
 }
-function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.mode = 0; keys.clear(); show('play'); audio.start(); document.activeElement?.blur(); }
+async function drawBoard() {
+  const i = +$('#pick').value, b = await skor.board(i); if (+$('#pick').value !== i) return; best[i] = b.list[0];
+  fillBoard($('#board'), b.list, 10); $('#boardN').textContent = b.error ? 'Ortak sıralamaya ulaşılamadı.' : !b.list.length ? 'Bu bölümü henüz bitiren yok. İlk sen ol!' : b.world ? 'Dünya sıralaması: önce yük, sonra süre' : 'Bu bilgisayardaki sıralama: önce yük, sonra süre';
+}
+function drawGarage() {
+  const n = stars();
+  $('#paints').innerHTML = PAINTS.map((p, i) => { const own = n >= p.need || garage.owned.includes(i), hex = c => '#' + c.toString(16).padStart(6, '0'); return `<button data-p="${i}" class="${i === garage.paint ? 'on' : ''}" ${own ? '' : 'disabled'} title="${p.name}"><i style="background:linear-gradient(90deg, ${hex(p.cab)} 45%, ${hex(p.bed)} 45%)"></i><span>${p.name}</span><small>${i === garage.paint ? 'Seçili' : own ? 'Açık' : p.need + ' yıldız'}</small></button>`; }).join('');
+}
+function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; const rec = x => { $('#rec').textContent = x ? `${fmt(x.t)} ${x.n}` : 'yok'; }; rec(best[i]); skor.board(i).then(b => { best[i] = b.list[0]; if (cur === i) rec(best[i]); }); $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.mode = 0; keys.clear(); show('play'); audio.start(); document.activeElement?.blur(); }
 function result() {
   const r = sim.result, l = LEVELS[cur]; show('end');
   $('#end').className = r.win ? 'win' : 'fail';
   $('#endT').textContent = r.win ? (r.stars === 3 ? 'Kusursuz park!' : 'Teslim edildi!') : r.why;
   $('#endS').innerHTML = r.win ? starRow(r.stars) : '';
   $('#endD').innerHTML = r.win ? `<li class="ok">Düzgün park</li><li class="${r.full ? 'ok' : ''}">Yük ${r.cargo} / ${r.total}</li><li class="${r.lost ? '' : 'ok'}">Hasar %${Math.round(r.damage * 100)} (en çok %30)</li><li class="${r.fast ? 'ok' : ''}">Süre ${fmt(r.time)} (hedef ${fmt(l.par)})</li>` : `<li>${r.why.startsWith('Poster') ? 'Posterli tabelalara dokunmak oyunu bitirir.' : `Kasada kalan yük ${r.cargo} / ${r.total}, en az ${l.need} gerekli`}</li>`;
-  if (r.win) {
-    const bonus = cur === daily() && r.stars === 3 && garage.day !== today(); if (bonus) garage.day = today();
-    garage.gold += r.gold + (bonus ? DAILY : 0); write('devirme.garaj', garage);
-    $('#endD').innerHTML += `<li class="gold">+${r.gold} altın${r.close ? ` (${r.close} kıl payı geçiş)` : ''}</li>${bonus ? `<li class="gold">Günün görevi tamam: +${DAILY} altın</li>` : ''}`;
-  }
+  $('#endB').innerHTML = ''; if (r.win) { const i = cur; skor.submit(i, r).then(me => skor.board(i)).then(b => { if (cur === i && state === 'end') { fillBoard($('#endB'), b.list, 5); best[i] = b.list[0]; } }); }
   $('#share').hidden = !r.win; $('#share').textContent = 'Paylaş';
   $('#next').hidden = !r.win || cur === LEVELS.length - 1; (r.win && !$('#next').hidden ? $('#next') : $('#again')).focus();
-  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; write('devirme.kayit6', saves); }
+  if (r.win) { const s = saves[cur]; saves[cur] = { stars: Math.max(s?.stars || 0, r.stars), time: Math.min(s?.time ?? 1e9, r.time) }; write('devirme.kayit7', saves); }
 }
 function input() {
   const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0;
@@ -56,8 +60,6 @@ function input() {
     brake: !!k('Space'),
   };
 }
-let toastT = 0;
-function toast(t) { const o = $('#toast'); o.textContent = t; o.hidden = false; o.style.animation = 'none'; o.offsetWidth; o.style.animation = ''; clearTimeout(toastT); toastT = setTimeout(() => { o.hidden = true; }, 1300); }
 let forced = null, stuck = 0;
 function advance(dt) {
   if (state === 'play' || state === 'end' || state === 'menu' || state === 'load') {
@@ -68,7 +70,6 @@ function advance(dt) {
   stuck = sim.damage > 0.2 && Math.abs(sim.speed) < 0.3 && tryIn.throttle ? stuck + dt : 0;
   for (const e of sim.events) {
     if (state === 'menu' || state === 'load') continue; audio.event(e);
-    if (e.type === 'close') toast('Kıl payı! +1 altın');
     if (e.type === 'crash' || e.type === 'land') { const v = e.v / 7; if (v > 0.2) view.shake = Math.min(1, Math.max(view.shake, v)); }
     if (e.type === 'crash' && e.v > 2) { view.burst(e.p, 0xffc93c, 6, 4); view.burst(e.p, 0x8d8790, 7, 3); }
     if (e.type === 'splash') view.burst({ x: e.p.x, y: e.p.y + 1, z: e.p.z }, 0xe8fffb, 26, 8);
@@ -83,7 +84,6 @@ const nearTrain = () => { const k = sim.track.crossing, p = sim.truck.translatio
 function hud() {
   if (state !== 'play') return;
   $('#time').textContent = fmt(sim.time); $('#cargo').textContent = `${sim.cargoOn} / ${sim.cargo.length}`; $('#cargo').parentElement.classList.toggle('bad', sim.cargoOn < sim.cargo.length);
-  $('#coins').textContent = sim.gold;
   $('#kmh').textContent = Math.round(Math.abs(sim.speed) * 3.6);
   const lift = sim.lift && sim.lift.wait > 0 && sim.lift.t < 1;
   const msg = sim.result ? '' : sim.wrongWay ? 'Ters yöndesin, oka göre park et' : sim.inZone ? (sim.hold ? 'Bekle…' : 'Dur!') : sim.inside > 1 ? `Tekerlek ${sim.inside} / ${sim.wheelCount}` : stuck > 3 ? 'Takıldın mı? R ile baştan başla' : sim.alarm && nearTrain() ? 'Tren geliyor!' : lift ? 'Yükseliyor, bekle…' : '';
@@ -99,33 +99,33 @@ function frame(t) {
 const camera = () => { view.mode = (view.mode + 1) % 3; view.orbit.yaw = view.orbit.pitch = 0; view.snap = true; };
 const labels = () => { $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı'; };
 const sound = () => { audio.start(); audio.toggle(); labels(); tune(); };
-// Menü müziği seçimi: YouTube'daki resmi video, oyunun kendi müziği, bilgisayardan bir şarkı ya da sessizlik
-const VIDEO = 'OoITqWiJtb4'; let tuneIs = localStorage.getItem('devirme.sarki') || 'yallah', ownSong = null;
+// Menü müziği: oyunun kendi müziği ya da oyuncunun bilgisayarından seçtiği şarkı
+let tuneIs = localStorage.getItem('devirme.muzik3') || 'saz', ownSong = null;
 function tune() {
-  const menu = state === 'menu' && !document.hidden, yt = state === 'menu' && tuneIs === 'yallah' && audio.on, box = $('#video');
-  $('#tune').value = tuneIs; audio.musOn = tuneIs === 'saz' || tuneIs === 'dosya'; audio.setSong(tuneIs === 'dosya' ? ownSong : null); audio.music(menu);
-  if (yt && !box.firstChild) box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${VIDEO}?autoplay=1&loop=1&playlist=${VIDEO}&playsinline=1" title="Yallah Şoför, İbrahim Tatlıses" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-  if (!yt) box.innerHTML = ''; box.hidden = !yt;
+  audio.musOn = tuneIs !== 'yok'; audio.setSong(tuneIs === 'dosya' ? ownSong : null); audio.music(state === 'menu' && !document.hidden);
+  $('#tune').value = tuneIs; $('#mp3').textContent = ownSong ? 'Şarkıyı değiştir' : 'MP3 ekle';
 }
 // Seçilen şarkı yalnızca bu tarayıcıda saklanır
 const store = (mode, f) => new Promise((ok, no) => { const q = indexedDB.open('devirme', 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onerror = () => no(q.error); q.onsuccess = () => { const x = f(q.result.transaction('s', mode).objectStore('s')); x.onsuccess = () => ok(x.result); x.onerror = () => no(x.error); }; });
-const pick = v => { tuneIs = v; localStorage.setItem('devirme.sarki', v); if (v !== 'yok' && !audio.on) { audio.toggle(); labels(); } tune(); };
+const pick = v => { tuneIs = v; localStorage.setItem('devirme.muzik3', v); if (v !== 'yok' && !audio.on) { audio.toggle(); labels(); } tune(); };
 $('#tune').onchange = e => { if (e.target.value === 'dosya' && !ownSong) { e.target.value = tuneIs; $('#file').click(); } else pick(e.target.value); };
+$('#mp3').onclick = () => $('#file').click();
 $('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; ownSong = f; pick('dosya'); store('readwrite', s => s.put(f, 'song')).catch(() => {}); };
 store('readonly', s => s.get('song')).then(b => { if (b) { ownSong = b; tune(); } }).catch(() => {});
 const pause = () => { if (state === 'play') show('pause'); else if (state === 'pause') show('play'); };
 
 addEventListener('keydown', e => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && state === 'play') e.preventDefault();
-  if (e.repeat) return; keys.add(e.code);
+  if (e.repeat || e.target.matches?.('input, select')) return; keys.add(e.code);
   if (e.code === 'KeyR' && state !== 'menu' && state !== 'load') play(cur); else if (e.code === 'KeyC' && state === 'play') camera();
   else if (e.code === 'KeyM' && state !== 'load') sound(); else if (e.code === 'Escape' || e.code === 'KeyP') pause();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); for (const k in touch) touch[k] = 0; if (state === 'play' && sim.started) pause(); });
 $('#levels').onclick = e => { const b = e.target.closest('button'); if (b) play(+b.dataset.l); };
-$('#daily').onclick = e => play(+e.currentTarget.dataset.l);
-$('#paints').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.p; if (!garage.owned.includes(i)) { if (garage.gold < PAINTS[i].cost) return; garage.gold -= PAINTS[i].cost; garage.owned.push(i); } garage.paint = view.paint = i; write('devirme.garaj', garage); drawGarage(); load(cur); };
+$('#pick').innerHTML = LEVELS.map((l, i) => `<option value="${i}">${i + 1}. ${l.name}</option>`).join(''); $('#pick').onchange = drawBoard;
+$('#rename').onclick = () => { const n = prompt('Sıralamada görünecek adın:', skor.player()); if (n && skor.setPlayer(n)) { $('#who').textContent = skor.player(); drawBoard(); } };
+$('#paints').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.p; garage.paint = view.paint = i; write('devirme.garaj', garage); drawGarage(); load(cur); };
 $('#share').onclick = async () => {
   const r = sim.result, text = `Devirme! oyununda "${LEVELS[cur].name}" bölümünü ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ve ${fmt(r.time)} ile bitirdim. Geçebilir misin?`, url = location.origin + location.pathname;
   try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); $('#share').textContent = 'Kopyalandı'; } } catch { /* vazgeçildi */ }
@@ -150,6 +150,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); view.orbit.zoom = Math.m
 try {
   await initPhysics(); view = new View(cv); view.paint = garage.paint; load(0); requestAnimationFrame(frame);
   // Tarayıcılar sese ancak bir tıklamadan sonra izin verir; bu yüzden önce "Başla" düğmesi çıkar
-  $('#load').innerHTML = '<b>Devirme!</b><button id="go">Başla</button>'; $('#go').onclick = () => { audio.start(); $('#load').remove(); show('menu'); }; $('#go').focus();
+  $('#load').innerHTML = '<form><b>Devirme!</b><label>Adın <input id="name" maxlength="16" required autocomplete="nickname" placeholder="Sıralamada görünür"></label><button id="go">Başla</button></form>'; $('#name').value = skor.player();
+  $('#load form').onsubmit = e => { e.preventDefault(); if (!skor.setPlayer($('#name').value)) return; audio.start(); $('#load').remove(); show('menu'); }; ($('#name').value ? $('#go') : $('#name')).focus();
   window.__oyun = { audio, play, advance, get sim() { return sim; }, view, set forced(f) { forced = f; }, get state() { return state; }, acc: () => acc / DT };
 } catch (e) { console.error(e); $('#load').textContent = 'Oyun açılamadı. Tarayıcın 3B grafikleri desteklemiyor olabilir. Chrome veya Edge ile dene.'; }

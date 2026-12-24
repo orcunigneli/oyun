@@ -1,0 +1,23 @@
+{
+  "rules": {
+    "skor": {
+      "$surum": {
+        "$bolum": {
+          ".read": true,
+          ".indexOn": "p",
+          "$oyuncu": {
+            ".write": "newData.exists() && (!data.exists() || newData.child('p').val() < data.child('p').val())",
+            ".validate": "newData.hasChildren(['n', 'c', 'a', 't', 'd', 'p'])",
+            "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "c": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= newData.parent().child('a').val()" },
+            "a": { ".validate": "newData.isNumber() && newData.val() <= 20" },
+            "t": { ".validate": "newData.isNumber() && newData.val() >= 15 && newData.val() < 3600" },
+            "d": { ".validate": "newData.isNumber()" },
+            "p": { ".validate": "newData.isNumber() && newData.val() === (newData.parent().child('a').val() - newData.parent().child('c').val()) * 10000 + newData.parent().child('t').val()" },
+            "$baska": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

@@ -126,8 +126,6 @@ export class Audio {
     else if (e.type === 'wheel') { this.crash(0.8); this.burst('highpass', 2500, 0.5, 0.5, 0.7); }
     else if (e.type === 'hiss') this.air(0.14 + 0.14 * v7, 0.85 + 0.3 * v7, 4600 * r, 0.6); // yana yatınca: "tısss"
     else if (e.type === 'air') this.air(0.3 + 0.14 * v7, 0.62, 5600 * r, 0.42, 0.005); // havalı fren: keskin başlayan "tşşş"
-    else if (e.type === 'coin') { this.tone(988, 0.09, 0.07, 'triangle'); this.tone(1319, 0.3, 0.08, 'triangle', 0.07); }
-    else if (e.type === 'close') [659, 880, 1175].forEach((f, i) => this.tone(f, 0.22, 0.07, 'triangle', i * 0.06));
     else if (e.type === 'bell') { this.tone(740, 0.4, 0.09, 'triangle'); this.tone(1480 * 1.02, 0.25, 0.04, 'sine'); }
     else if (e.type === 'train') { [311, 370, 466].forEach(f => this.tone(f, 1.1, 0.06, 'sawtooth')); this.burst('lowpass', 300, 0.6, 0.5, 2.2); }
     else if (e.type === 'lost') this.tone(392, 0.3, 0.08, 'triangle', 0.05, 262);

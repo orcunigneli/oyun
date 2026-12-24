@@ -15,26 +15,26 @@
 
 <main id="menu">
   <header><h1>Devirme!</h1><p>Yükü düşürme, TIR'ı yatırma, düzgün park et.</p></header>
-  <button id="daily"></button>
+  <p class="who">Şoför: <b id="who"></b> <button id="rename" class="link">Adını değiştir</button></p>
   <div id="levels"></div>
-  <section id="garage"><h2>Garaj <span><b id="gold">0</b> altın</span></h2><div id="paints"></div></section>
+  <section id="scores"><h2>En iyi şoförler</h2><select id="pick" aria-label="Bölüm"></select><ol id="board" class="board"></ol><p id="boardN"></p></section>
+  <section id="garage"><h2>Garaj <span>Yıldız topladıkça açılır</span></h2><div id="paints"></div></section>
   <footer><span id="total"></span><span><button id="snd" class="link"></button></span></footer>
-  <label class="tune">Menü müziği <select id="tune"><option value="yallah">Yallah Şoför (YouTube)</option><option value="saz">Oyunun kendi müziği</option><option value="dosya">Bilgisayarımdan seç…</option><option value="yok">Müzik yok</option></select></label><input id="file" type="file" accept="audio/*" hidden>
-  <div id="video" hidden></div>
+  <div class="tune"><label for="tune">Menü müziği</label><select id="tune"><option value="saz">Oyunun kendi müziği</option><option value="dosya">Kendi şarkım (MP3)</option><option value="yok">Müzik yok</option></select><button id="mp3"></button><input id="file" type="file" accept="audio/*" hidden></div>
   <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> veya oklar: sür &nbsp; <kbd>Boşluk</kbd> el freni &nbsp; <kbd>H</kbd> korna &nbsp; <kbd>C</kbd> kamera &nbsp; <kbd>R</kbd> baştan &nbsp; Fareyle sürükle: etrafa bak</p>
 </main>
 
 <div id="hud">
-  <div class="bar"><strong id="lv"></strong><span>Süre <b id="time"></b></span><span>Yük <b id="cargo"></b></span><span>Hasar <b id="dmg"></b></span><span class="coin">Altın <b id="coins"></b></span></div>
+  <div class="bar"><strong id="lv"></strong><span>Süre <b id="time"></b></span><span>Yük <b id="cargo"></b></span><span>Hasar <b id="dmg"></b></span><span>Rekor <b id="rec"></b></span></div>
   <div class="btns"><button id="camB">Kamera</button><button id="restart">Baştan</button><button id="pauseB">Durdur</button></div>
-  <p id="hint"></p><p id="msg" hidden></p><p id="toast" hidden></p>
+  <p id="hint"></p><p id="msg" hidden></p>
   <div class="speed"><b id="kmh">0</b> km/sa</div>
   <div class="pad left"><button data-t="l" aria-label="Sola">◀</button><button data-t="r" aria-label="Sağa">▶</button></div>
   <button data-t="horn" class="horn">Korna</button>
   <div class="pad right"><button data-t="brake">Fren<br>Geri</button><button data-t="gas">Gaz</button></div>
 </div>
 
-<section id="end" class="win"><h2 id="endT"></h2><div id="endS" class="stars"></div><ul id="endD"></ul><div class="row"><button id="next">Sonraki bölüm</button><button id="again">Tekrar dene</button><button id="share">Paylaş</button><button id="toMenu" class="link">Bölümler</button></div></section>
+<section id="end" class="win"><h2 id="endT"></h2><div id="endS" class="stars"></div><ul id="endD"></ul><ol id="endB" class="board"></ol><div class="row"><button id="next">Sonraki bölüm</button><button id="again">Tekrar dene</button><button id="share">Paylaş</button><button id="toMenu" class="link">Bölümler</button></div></section>
 <section id="pause"><h2>Mola</h2><div class="row"><button id="resume">Devam et</button><button id="pAgain">Baştan başla</button><button id="pMenu" class="link">Bölümler</button></div></section>
 </body>
 </html>

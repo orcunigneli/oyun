@@ -49,7 +49,7 @@ export function makeBot(sim, limit) {
   };
 }
 // Bölüm başına hız sınırları (m/sn)
-export const LIMITS = [9, 5, 7, 5, 4.5, 7, 4, 5, 14, 6, 5, 5, 6, 6, 6.5, 5];
+export const LIMITS = [6, 5, 6, 5, 4, 6, 4, 5, 14, 6, 5, 5, 5, 6, 6, 5];
 
 export function play(k, v = false, limit = LIMITS[k]) {
   const sim = new Sim(LEVELS[k]), bot = makeBot(sim, limit);
@@ -67,6 +67,10 @@ if (globalThis.process?.argv[1]?.endsWith('bot.mjs')) {
   for (const k of only) {
     const sim = new Sim(LEVELS[k]), P = sim.track.path; let run = 0; const at = P.map((p, i) => (run += i ? Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z) : 0));
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (at[j] - at[i] > 45 && !P[j].rev && !(P[i].tight && P[j].tight) && Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z) < (P[i].tight || P[j].tight ? 10.4 : 16)) { console.log('ÇAKIŞMA', k + 1, LEVELS[k].name, at[i].toFixed(0), at[j].toFixed(0)); bad++; i = j = 1e9; }
+    // Şeritler başka bir yolun ya da alanın içine girmesin
+    const R = sim.track.ribbons, hit = new Set(); R.forEach((a, i) => R.forEach((b, j) => { if (j <= i + 1 || ((a.kind === 'rail' || b.kind === 'rail') && j <= i + 2)) return; for (const p of a.pts) for (const q of b.pts) if (Math.abs(p.y - q.y) < 5 && Math.hypot(p.x - q.x, p.z - q.z) < (a.kind === 'lot' || b.kind === 'lot' ? 0 : (p.w + q.w) / 2 - 0.3)) hit.add(i + '-' + j);
+      for (const [l, m] of [[a, b], [b, a]]) if (l.kind === 'lot') { const o = l.pts[0], e = l.pts.at(-1), s = Math.sin(o.yaw), c = Math.cos(o.yaw), len = Math.hypot(e.x - o.x, e.z - o.z); for (const q of m.pts) { const dx = q.x - o.x, dz = q.z - o.z, f = dx * s + dz * c, x = Math.abs(-dx * c + dz * s); if (f > 0.5 && f < len - 0.5 && x < o.w / 2 + q.w / 2 - 0.3 && Math.abs(q.y - o.y) < 5) hit.add(i + '-' + j); } } }));
+    if (hit.size) { console.log('YOL İÇ İÇE', k + 1, LEVELS[k].name, [...hit].join(' ')); bad++; }
     sim.free();
   }
   for (const k of only) {

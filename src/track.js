@@ -12,10 +12,11 @@ export const SOLID = {
 // Bir kutunun köşeleri (sağ/ileri eksenli, dünya konumunda)
 export const corners = (o, w, l) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw); return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ({ x: o.x - c * a * w / 2 + s * b * l / 2, z: o.z + s * a * w / 2 + c * b * l / 2 })); };
 const seg = (p, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t); };
-const within = (p, q) => { let k = 0; for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], c = (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x); k += Math.sign(c); } return Math.abs(k) === 4; };
+// Ayıran eksen: A'nın kenar yönlerinden birinde izdüşümler ayrıksa kutular değmiyordur
+const split = (A, B) => [0, 1].some(i => { const nx = A[i + 1].z - A[i].z, nz = A[i].x - A[i + 1].x, P = Q => Q.map(p => p.x * nx + p.z * nz), a = P(A), b = P(B); return Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a); });
 // İki dönük dikdörtgenin arasındaki en kısa mesafe (iç içeyse 0)
 export function apart(A, B) {
-  if (A.some(p => within(p, B)) || B.some(p => within(p, A))) return 0;
+  if (!split(A, B) && !split(B, A)) return 0;
   let d = 1e9; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) d = Math.min(d, seg(A[i], B[j], B[(j + 1) % 4]), seg(B[i], A[j], A[(j + 1) % 4]));
   return d;
 }
@@ -24,9 +25,9 @@ export class Track {
   // behind: başlangıçta çekicinin arkasında kalan yol (dorse için yer)
   constructor(behind = 11) {
     this.x = 0; this.y = 0; this.z = 0; this.yaw = 0;
-    this.w = 7; this.bank = 0;
+    this.w = 5.4; this.bank = 0;
     this.ribbons = []; this.objects = []; this.path = [];
-    this.current = null; this.zoneData = null; this.lots = []; this.coins = []; this.crossing = null;
+    this.current = null; this.zoneData = null; this.lots = []; this.pits = []; this.crossing = null;
     this.start = { x: 0, y: 0, z: behind, yaw: 0 };
     this.road(behind - 5); this.path = [];
   }
@@ -166,8 +167,8 @@ export class Track {
     return this;
   }
   // Yılan gibi yol: duvarlar bir sağda (1) bir solda (-1), kalan boşluktan geçilir
-  slalom(sides, { gap = 28, w = 11, n = 6, off = n / 2 } = {}) {
-    this.road(14, { w }); const L = 12 + gap * (sides.length - 1) + 22, x0 = this.path.length;
+  slalom(sides, { gap = 28, w = 9.6, n = 5, off = n / 2 } = {}) {
+    this.road(10, { w }); const L = 12 + gap * (sides.length - 1) + 22, x0 = this.path.length;
     this.road(L); this.path.length = x0;
     const at = i => -L + 12 + i * gap, pts = [[-L, 0], ...sides.map((s, i) => [at(i), -s * off]), [0, 0]];
     sides.forEach((s, i) => this.put('wall', s * (w / 2 - n / 2 - 0.1), at(i), { n }));
@@ -178,7 +179,56 @@ export class Track {
   gate(x, z, open = 4.4, rot = 180) { return this.put('poster', x - open / 2 - 1.15, z, { rot }).put('poster', x + open / 2 + 1.15, z, { rot }); }
   // Park yerinin iki yanına boydan boya poster dizer; half: ortadan postere uzaklık
   aisle(x, z, half = 2.7, along = [-4.5, 0, 4.5]) { for (const a of along) this.put('poster', x - half, z + a, { rot: -90 }).put('poster', x + half, z + a, { rot: 90 }); return this; }
-  // Bölüm kurulunca: park alanları doldurulur, yola altınlar dizilir
+  // Yoldaki çukur: x sağ, z ileri, rad yarıçap (m)
+  pit(x, z, rad = 0.8) { const p = this.at(x, z); this.pits.push({ ...p, yaw: this.yaw, r: rad }); return this; }
+  // Boş kalan düz yollara çukur, kasis ve kenardan daraltan engel koyar
+  busy(rnd) {
+    const taken = [...this.objects.filter(o => !o.auto), ...this.pits, { ...this.start, big: true }]; if (this.crossing) taken.push({ ...this.crossing, big: true });
+    let turn = Math.floor(rnd() * 4);
+    for (const rb of this.ribbons) {
+      if (rb.kind !== 'road') continue; const P = rb.pts; let i = 0;
+      while (i < P.length - 1) {
+        let j = i; while (j < P.length - 1 && Math.abs(P[j + 1].yaw - P[i].yaw) < 1e-6 && Math.hypot(P[j + 1].x - P[j].x, P[j + 1].z - P[j].z) < 1.3) j++;
+        for (let k = i + 7, last = -99; k < j - 5; k++) {
+          const p = P[k]; if (k - last < 10 || p.w > 8 || taken.some(o => Math.abs(o.y - p.y) < 4 && Math.hypot(o.x - p.x, o.z - p.z) < (o.big ? 13 : o.kind === 'beton' ? 11 : 8))) continue;
+          const slope = (P[k + 1].y - P[k - 1].y) / 2, flat = Math.abs(slope) < 0.012 && Math.abs(p.bank) < 0.5, side = turn & 1 ? 1 : -1, q = (x, z = 0) => ({ x: p.x + Math.sin(p.yaw) * z - Math.cos(p.yaw) * x, y: p.y + slope * z, z: p.z + Math.cos(p.yaw) * z + Math.sin(p.yaw) * x, yaw: p.yaw, slope });
+          const kind = this.smoothRun ? 1 + turn % 2 * 2 : flat ? turn % 4 : 0, room = k - i > 12 && j - k > 9;
+          if (kind === 1 && room) { const o = { kind: 'beton', ...q(side * (p.w / 2 - 0.3)), size: [0.9, 1.1, 3.4], road: true }; this.objects.push(o); }
+          else if (kind === 2) this.objects.push({ kind: 'bump', ...q(0), half: p.w / 2 - 0.05 });
+          else if (kind === 3 && room) for (const z of [-0.7, 0.7]) this.objects.push({ kind: 'tires', ...q(side * (p.w / 2 - 0.6), z), color: z > 0 ? 1 : 0, road: true });
+          else if (!this.smoothRun) for (const [x, z] of [[side * 1.05, -1.6], [-side * 1.0, 1.5]]) this.pits.push({ ...q(x, z), r: 0.62 + rnd() * 0.25, bank: p.bank });
+          last = k; turn++;
+        }
+        i = Math.max(j, i + 1);
+      }
+    }
+  }
+  // Manevralı park alanları. s: 1 sağ, -1 sol.
+  // yan: 90 derece dönüp yandaki yere gir. u: alanda geri dön, geldiğin yöne bakarak dur.
+  // ters: karşı yana dön, sonra dorseyi yandaki yere geri geri sok. geri: ileri geç, yanındaki yere geri geri gir.
+  park(mode, s = 1, { gap = 2.85 } = {}) {
+    this.move(0.05);
+    const p0 = { x: this.x, z: this.z }, arc = (cx, cz, r, a0, a1) => { const n = Math.ceil(Math.abs(a1 - a0) * r / 1.2); for (let i = 1; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; this.way(s * (cx - r * Math.cos(a)), cz + r * Math.sin(a)); } };
+    const line = (x0, z0, x1, z1, rev) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.5); for (let i = 1; i <= n; i++) this.way(s * lerp(x0, x1, i / n), lerp(z0, z1, i / n), rev); };
+    const base = (x0, x1, len) => { this.shift(s * (x0 + x1) / 2).lot(len, x1 - x0, { path: false }).end(); this.x = p0.x; this.z = p0.z; };
+    const bay = (x, z, along) => { for (const a of along) this.put('poster', s * (x + a), z - gap, { rot: 180 }).put('poster', s * (x + a), z + gap, { rot: 0 }); };
+    const H = Math.PI / 2;
+    if (mode === 'yan') {
+      base(-5, 36, 27); line(0, 0, 0, 7); arc(10, 7, 10, 0, H); line(10, 17, 35, 17);
+      bay(24.5, 17, [-1.5, 4]); this.put('container', s * 25, 11.6, { rot: 90 }).put('container', s * 25, 22.4, { rot: 90, color: 1 }).put('barrier', s * 34.6, 17, { rot: 90 }); this.zone(s * 24, 17, s * 90);
+    } else if (mode === 'u') {
+      base(-5, 25, 40); line(0, 0, 0, 24); arc(9.5, 24, 9.5, 0, 2 * H); line(19, 24, 19, 1);
+      for (const a of [5, 11]) this.put('poster', s * 19 - gap, a, { rot: -90 }).put('poster', s * 19 + gap, a, { rot: 90 }); this.put('container', s * 13.4, 8).put('barrier', s * 19, 1.2); this.zone(s * 19, 9.6, 180, { dir: true });
+    } else if (mode === 'ters') {
+      base(-20, 33, 26); line(0, 0, 0, 6); arc(10, 6, 10, 0, H); line(10, 16, 27, 16); line(27, 16, -6.15, 16, true);
+      bay(-9.5, 16, [-4.5, 0.5]); this.put('container', s * -10, 21.6, { rot: 90 }).put('container', s * -10, 10.4, { rot: 90, color: 1 }).put('wall', s * -18.8, 16, { rot: 90 }); this.zone(s * -8, 16, s * 90, { dir: true });
+    } else { // geri
+      const L = 80; base(-13, 6, L); const w = [[0, 2], [0, 10], [-1, 20], [-4, 32], [-6.6, 40], [-7, 46], [-7, 66]]; for (const [x, z] of w) this.way(s * x, z); this.way(s * -7, 60, true).way(s * -7, 16.6, true);
+      for (const a of [10, 14.8, 19.3]) this.put('poster', s * -7 - gap, a, { rot: -90 }).put('poster', s * -7 + gap, a, { rot: 90 }); this.put('wall', s * -7, 4.5).put('barrier', s * -7, 77); this.zone(s * -7, 14.8, 0, { dir: true });
+    }
+    return this;
+  }
+  // Bölüm kurulunca: park alanları doldurulur, boş düz yollara engel konur
   finish(wide = 0) {
     let seed = 13 + this.path.length * 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const taken = this.objects.filter(o => !['arrow', 'seesaw', 'lift'].includes(o.kind)).map(o => { const z = o.size || SOLID[o.kind] || (o.kind === 'wall' ? [o.n || 4, 2, 0.5] : o.kind === 'barrier' ? [4, 1, 0.5] : o.kind === 'poster' ? [2.4, 2, 0.8] : [0.6, 1, 0.6]); return corners(o, z[0], z[2]); });
@@ -198,10 +248,7 @@ export class Track {
         taken.push(q); this.objects.push(o);
       }
     }
-    // Altınlar doğru çizgiyi de gösterir
-    const P = this.path.filter(p => !p.rev && Math.hypot(p.x - Z.x, p.z - Z.z) > 14); let run = 0, next = 14, total = 0;
-    for (let i = 1; i < P.length; i++) total += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z);
-    for (let i = 1; i < P.length && this.coins.length < 10; i++) { run += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z); if (run >= next) { next += (total - 20) / 10; this.coins.push({ x: P[i].x, y: P[i].y, z: P[i].z }); } }
+    this.busy(rnd);
     return this;
   }
   way(x, z, rev = false) { const p = this.at(x, z); this.path.push({ ...p, rev }); return this; }

@@ -10,10 +10,10 @@ const C = {
 };
 // Garajdaki boyalar: kabin, kabin koyu parça, dorse
 export const PAINTS = [
-  { name: 'Sarı', cost: 0, cab: C.cab, trim: C.cabDark, bed: C.teal }, { name: 'Kırmızı', cost: 20, cab: 0xd93a32, trim: 0x9e2420, bed: 0x2c3e66 },
-  { name: 'Lacivert', cost: 40, cab: 0x2b4c9b, trim: 0x1d3269, bed: 0xe8952a }, { name: 'Yeşil', cost: 60, cab: 0x3f8f5a, trim: 0x2a6340, bed: 0xe5d3a5 },
-  { name: 'Pembe', cost: 90, cab: 0xe86a9a, trim: 0xb0406c, bed: 0x6a4fa0 }, { name: 'Gece siyahı', cost: 130, cab: 0x24232e, trim: 0x111118, bed: 0xb8322c },
-  { name: 'Altın', cost: 200, cab: 0xd9a520, trim: 0x8f6a10, bed: 0x24232e, metal: 0.65 },
+  { name: 'Sarı', need: 0, cab: C.cab, trim: C.cabDark, bed: C.teal }, { name: 'Kırmızı', need: 6, cab: 0xd93a32, trim: 0x9e2420, bed: 0x2c3e66 },
+  { name: 'Lacivert', need: 12, cab: 0x2b4c9b, trim: 0x1d3269, bed: 0xe8952a }, { name: 'Yeşil', need: 18, cab: 0x3f8f5a, trim: 0x2a6340, bed: 0xe5d3a5 },
+  { name: 'Pembe', need: 26, cab: 0xe86a9a, trim: 0xb0406c, bed: 0x6a4fa0 }, { name: 'Gece siyahı', need: 34, cab: 0x24232e, trim: 0x111118, bed: 0xb8322c },
+  { name: 'Altın', need: 44, cab: 0xd9a520, trim: 0x8f6a10, bed: 0x24232e, metal: 0.65 },
 ];
 // Bölümlerin havası: gökyüzü (ufuk, orta, tepe), sis, ışıklar, deniz, yol kenarı
 const THEMES = {
@@ -331,7 +331,7 @@ export class View {
     for (const o of sim.track.objects) this.prop(g, o);
     for (const L of sim.track.lots) this.yard(g, L);
     this.crossing(g, sim.track.crossing);
-    this.coins = sim.coins.map(c => { const m = mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 24), mat(0xffc400, { metalness: 0.35, roughness: 0.3, emissive: 0xa86400, emissiveIntensity: 0.55 }), c.x, c.y + 1.2, c.z); m.rotation.x = Math.PI / 2; const h = new THREE.Group(); h.position.copy(m.position); m.position.set(0, 0, 0); h.add(m); g.add(h); return [c, h]; });
+    this.holes(g, sim.pits);
     this.makeZone(g, sim.track.zoneData);
     this.scenery(all);
     this.models = new Map();
@@ -368,6 +368,12 @@ export class View {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, W * 0.1), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: this.T.night ? 0.9 : 0.2 })); sign.rotation.y = Math.PI; sign.position.set(0, 4.9, e - 4.56); p.add(sign);
     }
     g.add(bake(p));
+  }
+  // Çukurlar: kırık kenarlı koyu leke, içi basamaklı
+  holes(g, pits) {
+    const blob = (r, seed, k) => { const s = new THREE.Shape(); for (let i = 0; i <= 13; i++) { const a = (i % 13) / 13 * 6.283, q = r * (k + 0.16 * Math.sin(a * 3 + seed) + 0.1 * Math.sin(a * 5 + seed * 2.3)); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } return new THREE.ShapeGeometry(s); };
+    pits.forEach((p, n) => { const q = new THREE.Group(); q.position.set(p.x, p.y + 0.02, p.z); q.rotation.set(-Math.atan(p.slope || 0), p.yaw, -(p.bank || 0) * Math.PI / 180, 'YXZ');
+      [[1.22, 0x7d7a86], [1.02, 0x2a2833], [0.72, 0x15141b]].forEach(([k, col], i) => { const m = mesh(blob(p.r, n * 1.7, k), mat(col, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 - i * 2, polygonOffsetUnits: -4 - i * 2 }), 0, i * 0.004, i === 2 ? 0.05 : 0, false); m.rotation.x = -Math.PI / 2; q.add(m); }); g.add(q); });
   }
   // Hemzemin geçit: ray köprüsü, iki tünel ağzı ve ışıklı levhalar
   crossing(g, k) {
@@ -409,7 +415,7 @@ export class View {
       const s = new THREE.Shape([[0, 2.6], [1.3, 0.8], [0.45, 0.8], [0.45, -2.6], [-0.45, -2.6], [-0.45, 0.8], [-1.3, 0.8]].map(([x, y]) => new THREE.Vector2(x, y)));
       const a = mesh(new THREE.ShapeGeometry(s), mat(0xffc93c, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }), 0, 0.03, 0, false); a.rotation.x = Math.PI / 2; p.add(a);
     } else if (o.kind === 'bump') {
-      for (let i = 0; i < 10; i++) { const c = mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.68, 32), mat(i % 2 ? C.dark : 0xffc93c), -3.06 + i * 0.68, -0.43, 0); c.rotation.z = Math.PI / 2; p.add(c); }
+      const w = (o.half || 2.65) * 0.2; for (let i = 0; i < 10; i++) { const c = mesh(new THREE.CylinderGeometry(0.7, 0.7, w, 32), mat(i % 2 ? C.dark : 0xffc93c), (i - 4.5) * w, -0.43, 0); c.rotation.z = Math.PI / 2; p.add(c); }
     } else if (o.kind === 'seesaw') {
       const t = mesh(new THREE.CylinderGeometry(0.01, 1.3, o.h + 0.2, 4, 1), mat(C.pillar), 0, -0.1 - 0.35, 0); t.rotation.y = Math.PI / 4; p.add(t);
       const h = o.y - WATER; p.add(mesh(new THREE.CylinderGeometry(0.9, 1.2, h + 1, 10), mat(C.pillar), 0, -o.h - (h + 1) / 2 + 0.3, 0));
@@ -469,7 +475,6 @@ export class View {
     this.lights.brake.emissiveIntensity = s.braking ? 2.2 : 0.15; this.lights.rev.emissiveIntensity = s.reversing ? 1.5 : 0;
     this.truck.userData.bumper.visible = !s.bumperOff;
     this.smoke(dt, menu);
-    for (const [c, h] of this.coins) { h.visible = !c.got; h.rotation.y = this.t * 2.4 + c.x; }
     if (this.flash) this.flash.forEach((m, i) => { m.emissiveIntensity = s.alarm && (this.t * 2.4 % 1 < 0.5) === !i ? 4 : 0; });
     if (this.T.night) { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(this.truck.quaternion); this.beam.position.set(0, 1.4, 3.3).applyQuaternion(this.truck.quaternion).add(this.truck.position); this.beam.target.position.copy(this.beam.position).addScaledVector(f, 14); this.beam.target.position.y -= 1.6; }
     const ok = s.inZone && !s.wrongWay, col = s.wrongWay ? 0xff7a2f : ok ? 0x8cff9f : C.green;

@@ -26,6 +26,9 @@ Telefonda ekrandaki düğmeler çıkar.
 - `src/view.js`: modeller, ışık, kamera
 - `src/audio.js`: sesler
 - `src/main.js`: menü ve oyun döngüsü
+- `src/scores.js`: isim ve sıralama (önce yük, sonra süre)
+- `src/config.js`: ortak sıralamanın Firebase adresi; boşsa sıralama oynanan bilgisayarda kalır
+- `firebase-kurallari.json`: Firebase Realtime Database kuralları
 - `lib/`: Three.js 0.188.0 ve Rapier 0.21.0 (kendi lisanslarıyla)
 
 Derleme adımı yok. Bilgisayarda denemek için klasörde `npx http-server` çalıştır.
