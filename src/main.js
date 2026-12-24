@@ -11,13 +11,16 @@ const saves = read('devirme.kayit9', null) || Object.fromEntries(Object.entries(
 const garage = { owned: [0], paint: 0, ...read('devirme.garaj', {}) }, stars = () => LEVELS.reduce((a, _, i) => a + (saves[i]?.stars || 0), 0);
 const audio = new Audio();
 let view, sim, cur = 0, state = 'load', acc = 0, last = 0, doneAt = 0;
+const TOUCH = matchMedia('(pointer: coarse)').matches, held = new Map(); // held: basılı tutulan dokunmatik düğmeler
+// Bölüm biterken basılı kalan düğme bırakılmış sayılır, yoksa sonraki bölümde fren basılı kalabilir
+const letGo = () => { for (const k in touch) touch[k] = 0; for (const [id, b] of held) { b.classList.remove('down'); try { b.releasePointerCapture(id); } catch { /* zaten bırakılmış */ } } held.clear(); };
 const keys = new Set(), touch = { l: 0, r: 0, gas: 0, brake: 0, horn: 0 };
 const fmt = x => { const t = Math.round(x * 1000); return `${Math.floor(t / 60000)}:${(t % 60000 / 1000).toFixed(3).padStart(6, '0')}`; };
 const starRow = n => [0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 
 function load(i) { if (sim) sim.free(); cur = i; sim = new Sim(LEVELS[i]); acc = 0; view.load(sim); }
 function show(s) {
-  state = s; document.body.dataset.state = s;
+  state = s; document.body.dataset.state = s; letGo(); if (TOUCH) localStorage.setItem('devirme.acik', s === 'play' && !document.hidden ? '1' : '');
   if (s === 'menu') {
     $('#levels').innerHTML = LEVELS.map((l, i) => `<button data-l="${i}"><b>${i + 1}</b><span>${l.name}${l.rig === 'cift' ? ' <u>2 römork</u>' : ''}</span><em>${starRow(saves[i]?.stars || 0)}</em><small>${saves[i]?.time ? 'En iyi ' + fmt(saves[i].time) : saves[i] ? 'Yolu yenilendi' : 'Oynanmadı'}</small></button>`).join('');
     $('#total').textContent = `${stars()} / ${LEVELS.length * 3} yıldız`;
@@ -63,7 +66,7 @@ function input() {
 let forced = null, stuck = 0;
 function advance(dt) {
   if (state === 'play' || state === 'end' || state === 'menu' || state === 'load') {
-    acc += Math.min(dt, 0.066);
+    acc += Math.min(dt, TOUCH ? 0.042 : 0.066);
     while (acc >= DT) { acc -= DT; sim.step(state === 'play' ? (forced ? forced() : input()) : { throttle: 0, steer: 0 }); }
   }
   const p = sim.truck.translation(), tryIn = input();
@@ -93,10 +96,19 @@ function hud() {
   if (sim.time > 7) $('#hint').className = 'gone';
 }
 function frame(t) {
-  const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t;
-  if (!window.__manual) { if (state === 'play') view.pace(dt * 1000); advance(dt); view.render(acc / DT, dt, state === 'menu' || state === 'load'); }
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); const gap = t - last, dt = Math.min(0.1, gap / 1000 || 0); last = t; // sonraki kare önce istenir: bir hata oyunu dondurmasın
+  if (window.__manual || lost) return;
+  try { if (state === 'play') view.pace(gap); advance(dt); view.render(acc / DT, dt, state === 'menu' || state === 'load'); bad = 0; } catch (e) { broke(e); }
 }
+// Kendini toparlama: hata çıkarsa bölüm yeniden kurulur; ekran kartı görüntüyü bırakırsa sayfa hafif görüntüyle yeniden açılır
+let bad = 0, lost = false;
+function broke(e) {
+  console.error(e); if (++bad === 3) try { play(cur); return; } catch (x) { console.error(x); } if (bad < 30) return;
+  lost = true; trouble(String(e?.message || e).slice(0, 120));
+}
+function trouble(why) { show('stop'); $('#why').textContent = why; }
+const light = v => { localStorage.setItem('devirme.hafif', v ? '1' : ''); };
+function onLost(e) { e.preventDefault(); if (lost) return; lost = true; light(true); trouble('Telefonun ekran kartı görüntüyü bıraktı.'); }
 const camera = () => { view.setMode((view.mode + 1) % 3); };
 const labels = () => { $('#snd').textContent = audio.on ? 'Ses açık' : 'Ses kapalı'; };
 const sound = () => { audio.start(); audio.toggle(); labels(); tune(); };
@@ -129,7 +141,7 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); for (const k in touch) touch[k] = 0; if (state === 'play' && sim.started) pause(); });
 $('#levels').onclick = e => { const b = e.target.closest('button'); if (b) play(+b.dataset.l); };
 $('#pick').innerHTML = LEVELS.map((l, i) => `<option value="${i}">${i + 1}. ${l.name}</option>`).join(''); $('#pick').onchange = drawBoard;
-$('#rename').onclick = () => { const n = prompt('Sıralamada görünecek adın:', skor.player()); if (n && skor.setPlayer(n)) { $('#who').textContent = skor.player(); drawBoard(); } };
+$('#rename').onclick = async () => { const n = prompt('Sıralamada görünecek adın:', skor.player()); if (!n) return; const no = await skor.claim(n); if (no) return alert(no); $('#who').textContent = skor.player(); drawBoard(); };
 $('#paints').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.p; garage.paint = view.paint = i; write('devirme.garaj', garage); drawGarage(); load(cur); };
 $('#share').onclick = async () => {
   const r = sim.result, text = `Devirme! oyununda "${LEVELS[cur].name}" bölümünü ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)} ve ${fmt(r.time)} ile bitirdim. Geçebilir misin?`, url = location.origin + location.pathname;
@@ -138,14 +150,17 @@ $('#share').onclick = async () => {
 $('#again').onclick = $('#restart').onclick = $('#pAgain').onclick = () => play(cur);
 $('#next').onclick = () => play(cur + 1);
 $('#resume').onclick = pause; $('#pauseB').onclick = pause; $('#camB').onclick = e => { camera(); e.currentTarget.blur(); };
+$('#reload').onclick = () => location.reload();
+$('#gfx').textContent = localStorage.getItem('devirme.hafif') ? 'Görüntü: hafif' : 'Görüntü: normal'; $('#gfx').onclick = () => { light(!localStorage.getItem('devirme.hafif')); location.reload(); };
 $('#toMenu').onclick = $('#pMenu').onclick = () => { load(cur); show('menu'); };
-document.addEventListener('visibilitychange', () => tune());
+document.addEventListener('visibilitychange', () => { tune(); if (document.hidden) { localStorage.setItem('devirme.acik', ''); if (state === 'play') pause(); } });
+addEventListener('pagehide', () => localStorage.setItem('devirme.acik', ''));
 $('#snd').onclick = sound; labels();
 for (const b of document.querySelectorAll('[data-t]')) {
   const k = b.dataset.t, set = v => e => { e.preventDefault(); touch[k] = v; b.classList.toggle('down', !!v); };
-  b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); set(1)(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(0));
+  b.addEventListener('pointerdown', e => { held.set(e.pointerId, b); try { b.setPointerCapture(e.pointerId); } catch { /* parmak kalkmış */ } set(1)(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, e => { if (held.get(e.pointerId) !== b) return; held.delete(e.pointerId); set(0)(e); });
 }
-if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+if (TOUCH) document.body.classList.add('touch');
 // Telefonda tam ekran ve yatay; izin verilmezse sorun değil
 const wide = async () => { if (!document.body.classList.contains('touch')) return; try { if (!document.fullscreenElement && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* tarayıcı desteklemiyor */ } };
 let awake = null; const stayOn = async () => { try { if (state === 'play' && !document.hidden) awake ??= await navigator.wakeLock?.request('screen'); awake?.addEventListener('release', () => { awake = null; }, { once: true }); } catch { /* pil koruması */ } };
@@ -157,9 +172,14 @@ cv.addEventListener('pointerup', () => { drag = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); view.orbit.zoom = Math.max(0.55, Math.min(2.2, view.orbit.zoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
 
 try {
-  await initPhysics(); view = new View(cv); view.paint = garage.paint; load(0); requestAnimationFrame(frame);
+  // Geçen sefer oyun oynanırken kapanmadan yok olduysa (donma, çökme) bu sefer hafif görüntüyle açılır
+  if (TOUCH && localStorage.getItem('devirme.acik')) { light(true); localStorage.setItem('devirme.acik', ''); $('#gfx').textContent = 'Görüntü: hafif'; }
+  cv.addEventListener('webglcontextlost', onLost);
+  await initPhysics(); view = new View(cv, !!localStorage.getItem('devirme.hafif')); view.paint = garage.paint; load(0); requestAnimationFrame(frame);
   // Tarayıcılar sese ancak bir tıklamadan sonra izin verir; bu yüzden önce "Başla" düğmesi çıkar
-  $('#load').innerHTML = '<form><b>Devirme!</b><label>Adın <input id="name" maxlength="16" required autocomplete="nickname" placeholder="Sıralamada görünür"></label><button id="go">Başla</button></form>'; $('#name').value = skor.player();
-  $('#load form').onsubmit = e => { e.preventDefault(); if (!skor.setPlayer($('#name').value)) return; audio.start(); $('#load').remove(); show('menu'); wide(); }; ($('#name').value ? $('#go') : $('#name')).focus();
+  $('#load').innerHTML = '<form><b>Devirme!</b><label>Adın <input id="name" maxlength="16" required autocomplete="nickname" placeholder="Sıralamada görünür"></label><p id="bad" role="alert" hidden></p><button id="go">Başla</button></form>'; $('#name').value = skor.player();
+  $('#load form').onsubmit = async e => { e.preventDefault(); const go = $('#go'); if (go.disabled) return; go.disabled = true; go.textContent = 'Bakılıyor…'; $('#bad').hidden = true; audio.start(); wide(); // izinler tıklama anında istenmeli
+    const no = await skor.claim($('#name').value); if (no) { go.disabled = false; go.textContent = 'Başla'; $('#bad').textContent = no; $('#bad').hidden = false; $('#name').focus(); return; }
+    $('#load').remove(); show('menu'); }; ($('#name').value ? $('#go') : $('#name')).focus();
   window.__oyun = { audio, play, advance, get sim() { return sim; }, view, set forced(f) { forced = f; }, get state() { return state; }, acc: () => acc / DT };
 } catch (e) { console.error(e); $('#load').textContent = 'Oyun açılamadı. Tarayıcın 3B grafikleri desteklemiyor olabilir. Chrome veya Edge ile dene.'; }

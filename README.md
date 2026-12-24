@@ -23,6 +23,7 @@ Telefonda ekrandaki düğmeler çıkar.
 - `src/levels.js`: bölümler (yol, engeller, yük, hedef süre)
 - `src/sim.js`: fizik ve kurallar. TIR ayarları en üstte `CFG` ve `UNITS` içinde
 - `src/track.js`: yol kurma komutları
+- `src/isim.js`: küfür süzgeci ve isim kuralları
 - `src/view.js`: modeller, ışık, kamera
 - `src/audio.js`: sesler
 - `src/main.js`: menü ve oyun döngüsü

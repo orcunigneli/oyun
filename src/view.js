@@ -233,9 +233,9 @@ function labelTexture(draw, w = 256, h = 256) {
 }
 
 export class View {
-  constructor(canvas) {
+  constructor(canvas, light = false) {
     // Telefonda daha hafif çizim; kare hızı düşerse çözünürlük kendiliğinden iner (tune)
-    this.low = matchMedia('(pointer: coarse)').matches; this.scale = 1; this.slow = 0; this.frames = 0;
+    this.low = matchMedia('(pointer: coarse)').matches; this.light = light; this.odd = 1; this.scale = 1; this.slow = 0; this.frames = 0;
     this.r = new THREE.WebGLRenderer({ canvas, antialias: !this.low || devicePixelRatio < 2, stencil: true, powerPreference: 'high-performance' });
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap;
     this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12;
@@ -244,7 +244,7 @@ export class View {
     this.cam = new THREE.PerspectiveCamera(52, 1, 0.1, 900);
     this.hemi = new THREE.HemisphereLight(0xcfeeff, 0xc98d62, 1.5); this.scene.add(this.hemi);
     this.beam = new THREE.SpotLight(0xfff0cc, 0, 60, 0.5, 0.6, 1.2); this.scene.add(this.beam, this.beam.target);
-    this.sun = new THREE.DirectionalLight(0xffe2b0, 3.0); this.sun.castShadow = true;
+    this.sun = new THREE.DirectionalLight(0xffe2b0, 3.0); this.sun.castShadow = !light;
     this.sun.shadow.mapSize.setScalar(this.low ? 1024 : 2048);
     Object.assign(this.sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 150 });
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04;
@@ -262,13 +262,14 @@ export class View {
   }
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.r.setPixelRatio(Math.min(devicePixelRatio, this.low ? 1.6 : 2) * this.scale); this.r.setSize(w, h, false);
+    this.r.setPixelRatio(Math.min(devicePixelRatio, this.light ? 1 : this.low ? 1.35 : 2) * this.scale); this.r.setSize(w, h, false);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
   // Son 80 karenin ortalaması 45 kare/sn altındaysa çözünürlüğü bir kademe düşür, en sonda gölgeyi kapat
   pace(ms) {
-    if (ms > 200) return; this.slow += ms; if (++this.frames < 80) return; const avg = this.slow / this.frames; this.slow = this.frames = 0;
-    if (avg < 22) return; if (this.scale > 0.62) { this.scale *= 0.85; this.resize(); } else if (this.sun.castShadow && avg > 27) this.sun.castShadow = false;
+    if (ms > 2000) return; this.slow += Math.min(ms, 400); if (++this.frames < 80 && this.slow < 3500) return; const avg = this.slow / this.frames; this.slow = this.frames = 0;
+    if (avg < 22) return;
+    if (this.scale > 0.62) { this.scale = Math.max(0.6, this.scale * (avg > 50 ? 0.7 : 0.85)); this.resize(); } else if (avg > 27) this.noShadow = true; // ışığı kapatmak bütün boyaları yeniden derletir ve telefonu dondurur; gölgeyi saydam yapmak yeterli
   }
   // Kıpırdamayan parçaları bölge bölge ve renk renk birleştirir: ekran kartına giden çizim sayısı çok azalır
   flatten(g, skip) {
@@ -355,7 +356,7 @@ export class View {
   geo(m, idx) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.v, 3)); g.setIndex(idx); const f = g.toNonIndexed(); f.computeVertexNormals(); return f; }
 
   load(sim) {
-    if (this.level) { this.scene.remove(this.level); this.level.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    if (this.level) { this.scene.remove(this.level); const keep = new Set([this.pool, ...this.mirM].map(m => m?.map).concat(dials || [])); this.level.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); const t = o.material?.map; if (t && !keep.has(t)) t.dispose(); }); }
     const g = this.level = new THREE.Group(); this.scene.add(g); this.theme(sim.level.theme);
     this.bits = []; this.puffs = []; this.sim = sim; this.snap = true; this.orbit.yaw = this.orbit.pitch = 0;
     const all = sim.track.ribbons.flatMap(r => r.pts);
@@ -571,12 +572,13 @@ export class View {
   }
   // Kabin kamerası: göstergeler, direksiyon ve aynalar. Aynalar dış kabini de gösterir, ana görüntü göstermez.
   mirrors(dt) {
-    const { cab, inside } = this.truck.userData, on = this.inCab, sh = this.r.shadowMap; inside.visible = on; cab.visible = !on; sh.autoUpdate = !on; if (!on) return;
+    const { cab, inside } = this.truck.userData, on = this.inCab, sh = this.r.shadowMap; inside.visible = on; cab.visible = !on; const flat = this.noShadow || this.light, skip = this.low && (this.odd ^= 1); // telefonda gölge iki karede bir yenilenir
+    sh.autoUpdate = !on && !this.low; this.sun.shadow.intensity = this.noShadow ? 0 : 1; if (!on) { if (this.low && !flat && !skip) sh.needsUpdate = true; return; }
     const s = this.sim, kmh = Math.abs(s.speed) * 3.6, { wheel, pins, charm } = inside.userData;
     const gear = kmh % 16 / 16, rpm = 6 + Math.min(1, kmh / 5) * (4 + gear * 8) + Math.max(0, s.engineLoad || 0) * 3; this.rpm += (rpm - this.rpm) * Math.min(1, dt * 6);
     wheel.rotation.z = s.steer * 4.2; pins[0].rotation.z = DIAL - Math.min(1, kmh / 100) * DIAL * 2; pins[1].rotation.z = DIAL - Math.min(1, this.rpm / 24) * DIAL * 2;
     const r = new THREE.Vector3(1, 0, 0).applyQuaternion(this.truck.quaternion); charm.rotation.z = -Math.asin(Math.max(-1, Math.min(1, r.y))) + Math.sin(this.t * 3) * 0.03 * Math.min(1, kmh / 20);
-    sh.needsUpdate = true; this.skyU.lin.value = 1; inside.visible = false; cab.visible = true; this.turn ^= 1;
+    sh.needsUpdate = !flat && !skip; this.skyU.lin.value = 1; inside.visible = false; cab.visible = true; this.turn ^= 1;
     this.mir.forEach((m, i) => {
       if (this.low && i !== this.turn && !this.first) return; // telefonda her karede bir ayna
       const at = v => new THREE.Vector3(...v).applyQuaternion(this.truck.quaternion).add(this.truck.position);

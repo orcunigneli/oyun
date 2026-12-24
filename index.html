@@ -22,7 +22,7 @@
   <div id="levels"></div>
   <section id="scores"><h2>En iyi şoförler</h2><select id="pick" aria-label="Bölüm"></select><ol id="board" class="board"></ol><p id="boardN"></p></section>
   <section id="garage"><h2>Garaj <span>Yıldız topladıkça açılır</span></h2><div id="paints"></div></section>
-  <footer><span id="total"></span><span><button id="snd" class="link"></button></span></footer>
+  <footer><span id="total"></span><span><button id="gfx" class="link"></button><button id="snd" class="link"></button></span></footer>
   <div class="tune"><label for="tune">Menü müziği</label><select id="tune"><option value="saz">Oyunun kendi müziği</option><option value="dosya">Kendi şarkım (MP3)</option><option value="yok">Müzik yok</option></select><button id="mp3"></button><input id="file" type="file" accept="audio/*" hidden><label id="fromL" hidden>Şarkı <input id="from" type="number" min="0" step="1" inputmode="numeric" placeholder="0"> saniyeden başlasın, 40 saniye çalsın</label></div>
   <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> veya oklar: sür &nbsp; <kbd>Boşluk</kbd> el freni &nbsp; <kbd>H</kbd> korna &nbsp; <kbd>C</kbd> kamera &nbsp; <kbd>R</kbd> baştan &nbsp; Fareyle sürükle: etrafa bak</p>
 </main>
@@ -40,6 +40,7 @@
 <p id="turn">Telefonu yan çevir, yol daha iyi görünür.</p>
 
 <section id="end" class="win"><h2 id="endT"></h2><div id="endS" class="stars"></div><ul id="endD"></ul><ol id="endB" class="board"></ol><div class="row"><button id="next">Sonraki bölüm</button><button id="again">Tekrar dene</button><button id="share">Paylaş</button><button id="toMenu" class="link">Bölümler</button></div></section>
+<section id="stop"><h2>Görüntü durdu</h2><p id="why"></p><div class="row"><button id="reload">Yeniden aç</button></div></section>
 <section id="pause"><h2>Mola</h2><div class="row"><button id="resume">Devam et</button><button id="pAgain">Baştan başla</button><button id="pMenu" class="link">Bölümler</button></div></section>
 </body>
 </html>
