@@ -4,7 +4,7 @@ import { SKOR_URL } from './config.js';
 const SURUM = 'v3'; // yollar değişip eski süreler anlamsız kalırsa artır
 const LOCAL = 'devirme.skor.' + SURUM, NAME = 'devirme.isim', IDS = 'devirme.kimlik';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-const url = SKOR_URL.trim().replace(/\/+$/, ''), key = i => 'b' + (i + 1);
+const url = SKOR_URL.trim().replace(/\/+$/, ''), YENI = { 10: '-2' }, key = i => 'b' + (i + 1) + (YENI[i] || ''); // YENI: yolu tek başına değişen bölümün sıralaması baştan başlar
 const order = o => Object.entries(o || {}).filter(([, v]) => v && typeof v.p === 'number').map(([id, v]) => ({ id, ...v })).sort((a, b) => a.p - b.p);
 const ask = (path, opt = {}) => fetch(`${url}/skor/${SURUM}/${path}`, { signal: AbortSignal.timeout(7000), ...opt }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 

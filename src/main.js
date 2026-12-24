@@ -104,7 +104,7 @@ const sound = () => { audio.start(); audio.toggle(); labels(); tune(); };
 let tuneIs = localStorage.getItem('devirme.muzik3') || 'saz', ownSong = null, siteSong = null;
 function tune() {
   audio.musOn = tuneIs !== 'yok'; audio.setSong(tuneIs === 'dosya' ? ownSong : tuneIs === 'sarki' ? siteSong : null); audio.music(state === 'menu' && !document.hidden);
-  $('#tune').value = tuneIs; $('#mp3').textContent = ownSong ? 'Şarkıyı değiştir' : 'MP3 ekle';
+  $('#fromL').hidden = tuneIs !== 'dosya'; $('#tune').value = tuneIs; $('#mp3').textContent = ownSong ? 'Şarkıyı değiştir' : 'MP3 ekle';
 }
 // Oyun klasöründe menu.mp3 varsa menüde herkese o çalar; oyuncu isterse değiştirir
 fetch('menu.mp3').then(r => r.ok && /audio|octet/.test(r.headers.get('content-type') || '') ? r.blob() : null).then(b => { if (!b) return; siteSong = b; $('#tune').prepend(new Option('Menü şarkısı', 'sarki')); if (!localStorage.getItem('devirme.muzik3')) tuneIs = 'sarki'; tune(); }).catch(() => {});
@@ -112,6 +112,8 @@ fetch('menu.mp3').then(r => r.ok && /audio|octet/.test(r.headers.get('content-ty
 const store = (mode, f) => new Promise((ok, no) => { const q = indexedDB.open('devirme', 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onerror = () => no(q.error); q.onsuccess = () => { const x = f(q.result.transaction('s', mode).objectStore('s')); x.onsuccess = () => ok(x.result); x.onerror = () => no(x.error); }; });
 const pick = v => { tuneIs = v; localStorage.setItem('devirme.muzik3', v); if (v !== 'yok' && !audio.on) { audio.toggle(); labels(); } tune(); };
 $('#tune').onchange = e => { if (e.target.value === 'dosya' && !ownSong) { e.target.value = tuneIs; $('#file').click(); } else pick(e.target.value); };
+const from = () => { const v = $('#from').value; localStorage.setItem('devirme.sarkiBas', v); audio.clip(v === '' ? NaN : Math.max(0, +v)); if (audio.song && v !== '') audio.song.currentTime = Math.max(0, +v); };
+$('#from').value = localStorage.getItem('devirme.sarkiBas') || ''; $('#from').onchange = from; from();
 $('#mp3').onclick = () => $('#file').click();
 $('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; ownSong = f; pick('dosya'); store('readwrite', s => s.put(f, 'song')).catch(() => {}); };
 store('readonly', s => s.get('song')).then(b => { if (b) { ownSong = b; tune(); } }).catch(() => {});

@@ -94,10 +94,10 @@ export const LEVELS = [
     },
   },
   {
-    name: 'Tren Gibi', theme: 'sonbahar', rig: 'cift', hint: 'Trenden önce geçide yetiş! Geç kalırsan uzun treni beklersin.',
+    name: 'Tren Gibi', theme: 'sonbahar', rig: 'cift', hint: 'Başlar başlamaz tam gaz! Tren 10,5. saniyede geçitten geçiyor.',
     cargo: [...row('barrel', 3, -0.2, 1.1), ...row('ball', 2, -3.2, 1.2, 0, 2)], need: 6, par: 150,
     build(t) {
-      t.road(20, { w: 6 }).turn(-30, 40).road(14).turn(30, 40).road(8, { w: 5.4 }).train(16).road(24, { dh: 3 }).turn(-80, 26).road(34, { w: 5 }).rails(26, { w: 1.2 }).road(28, { w: 5.4 }).turn(50, 26).road(32).seesaw(26, 1.3).road(24).turn(70, 26).road(10, { w: 5.2 }).turn(-40, 26).road(22, { w: 5.2 }).walls(8, 3.8).lot(62, 14);
+      t.road(18, { w: 6 }).turn(-24, 42).road(16).turn(24, 42).road(6, { w: 5.4 }).train(10.5).road(24, { dh: 3 }).turn(-80, 26).road(34, { w: 5 }).rails(26, { w: 1.2 }).road(28, { w: 5.4 }).turn(50, 26).road(32).seesaw(26, 1.3).road(24).turn(70, 26).road(10, { w: 5.2 }).turn(-40, 26).road(22, { w: 5.2 }).walls(8, 3.8).lot(62, 14);
       t.gate(0, -48, 4.5).aisle(0, -20, 3, [-8, 0, 8]).put('container', -5.5, -20).put('container', 5.5, -20).put('wall', 0, -4);
       t.zone(0, -20, 0, { l: 22 });
     },

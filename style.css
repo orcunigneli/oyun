@@ -72,3 +72,4 @@ select, input[type=text], #name { font: inherit; color: var(--ink); background: 
 .who { margin: 0; } .who b { color: var(--teal); }
 #scores h2 { font-size: 1.4rem; margin-bottom: .6rem; } #scores select { width: 100%; } #boardN { margin: .5rem 0 0; font-size: .9rem; }
 .board { list-style: none; margin: .6rem 0 0; padding: 0; font-variant-numeric: tabular-nums; } .board li { display: grid; grid-template-columns: 2.2em 1fr auto 4.6em; gap: .5rem; padding: .35rem .6rem; border-radius: 7px; text-align: left; } .board li:nth-child(odd) { background: #fbe9c8; } .board li span:nth-child(2) { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .board li span:last-child { text-align: right; } .board li.me { background: var(--teal); color: #fff; }
+#fromL { font-weight: 400; } #from { width: 4.6em; font: inherit; color: var(--ink); background: #fff; border: 1px solid #d9c59b; border-radius: 8px; padding: .3em .5em; }

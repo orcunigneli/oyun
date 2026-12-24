@@ -92,8 +92,9 @@ export class Track {
     return this;
   }
   // Hemzemin geçit. first: ilk trenin geçide varacağı an (sn); hızlı gelen önünden geçer, geç kalan bekler
-  train(first = 16) {
-    this.road(14); this.mark(); this.path.at(-1).train = true; this.road(9); this.crossing = { ...this.at(0, 0), yaw: this.yaw, first }; return this.road(16);
+  train(first = 10.5) {
+    this.road(14); this.mark(); this.path.at(-1).train = true; this.road(9); this.current.calm = this.current.pts.length; // geçide kadar tam gaz gidilir, engel konmaz
+    this.crossing = { ...this.at(0, 0), yaw: this.yaw, first }; return this.road(16);
   }
   // Yan yana iki tahta
   rails(len, { dh = 0, w = 1.1 } = {}) {
@@ -240,7 +241,7 @@ export class Track {
       while (i < P.length - 1) {
         let j = i; while (j < P.length - 1 && Math.abs(P[j + 1].yaw - P[i].yaw) < 1e-6 && Math.hypot(P[j + 1].x - P[j].x, P[j + 1].z - P[j].z) < 1.3) j++;
         for (let k = i + 7, last = -99; k < j - 5; k++) {
-          const p = P[k]; if (k - last < 10 || p.w > 8 || taken.some(o => Math.abs(o.y - p.y) < 4 && Math.hypot(o.x - p.x, o.z - p.z) < (o.big ? 13 : o.kind === 'beton' ? 11 : 8))) continue;
+          const p = P[k]; if (k < (rb.calm || 0) || k - last < 10 || p.w > 8 || taken.some(o => Math.abs(o.y - p.y) < 4 && Math.hypot(o.x - p.x, o.z - p.z) < (o.big ? 13 : o.kind === 'beton' ? 11 : 8))) continue;
           const slope = (P[k + 1].y - P[k - 1].y) / 2, flat = Math.abs(slope) < 0.012 && Math.abs(p.bank) < 0.5, side = turn & 1 ? 1 : -1, q = (x, z = 0) => ({ x: p.x + Math.sin(p.yaw) * z - Math.cos(p.yaw) * x, y: p.y + slope * z, z: p.z + Math.cos(p.yaw) * z + Math.sin(p.yaw) * x, yaw: p.yaw, slope });
           const kind = this.pitsOnly ? 0 : this.smoothRun ? 1 + turn % 2 * 2 : flat ? turn % 4 : 0, room = k - i > 12 && j - k > 9;
           if (kind === 1 && room) { const o = { kind: 'beton', ...q(side * (p.w / 2 - 0.3)), size: [0.9, 1.1, 3.4], road: true }; this.objects.push(o); }

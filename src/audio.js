@@ -141,7 +141,12 @@ export class Audio {
   setSong(blob) {
     if (blob === (this.blob ?? null)) return; this.blob = blob;
     if (this.song) { this.song.pause(); URL.revokeObjectURL(this.song.src); this.song = null; }
-    if (blob) { this.song = new window.Audio(URL.createObjectURL(blob)); this.song.loop = true; this.song.volume = 0.5; }
+    if (blob) { this.song = new window.Audio(URL.createObjectURL(blob)); this.song.loop = true; this.song.volume = 0.5; this.song.ontimeupdate = () => this.clip(); this.clip(); }
+  }
+  // from verilirse şarkının yalnızca o saniyeden sonraki 40 saniyesi döner
+  clip(from = this.from) {
+    this.from = from; const s = this.song; if (!s || !(from >= 0)) return; const at = Math.min(from, Math.max(0, (s.duration || 1e9) - 5));
+    if (s.currentTime < at - 0.5 || s.currentTime > at + 40) s.currentTime = at;
   }
   // Menü müziği: orta tempolu, saz ve darbukalı bir yol havası
   music(on) {
