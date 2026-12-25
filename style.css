@@ -88,3 +88,4 @@ select, input[type=text], #name { font: inherit; color: var(--ink); background: 
 [data-cam="2"] .speed { display: none; }
 [data-cam="2"] #msg { bottom: 40%; }
 #bad { margin: 0; max-width: 300px; font-size: 1rem; color: var(--red); }
+.board u { font-weight: 700; vertical-align: 1px; } .board li.me u { background: #fff; color: var(--teal); }

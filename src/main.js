@@ -3,6 +3,7 @@ import { LEVELS } from './levels.js';
 import { View, PAINTS } from './view.js';
 import { Audio } from './audio.js';
 import * as skor from './scores.js';
+import { YAPIMCI } from './config.js';
 
 const $ = s => document.querySelector(s);
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -35,7 +36,7 @@ function show(s) {
 const best = {};
 function fillBoard(box, list, n) {
   const me = skor.id(), at = list.findIndex(x => x.id === me), rows = list.slice(0, n).map((x, i) => [i, x]); if (at >= n) rows.push([at, list[at]]);
-  box.replaceChildren(...rows.map(([i, x]) => { const li = document.createElement('li'); li.className = x.id === me ? 'me' : ''; for (const t of [`${i + 1}.`, String(x.n).slice(0, 16), `${x.c}/${x.a}`, fmt(x.t)]) { const c = document.createElement('span'); c.textContent = t; li.append(c); } return li; }));
+  box.replaceChildren(...rows.map(([i, x]) => { const li = document.createElement('li'); li.className = x.id === me ? 'me' : ''; for (const t of [`${i + 1}.`, String(x.n).slice(0, 16), `${x.c}/${x.a}`, fmt(x.t)]) { const c = document.createElement('span'); c.textContent = t; li.append(c); } if (YAPIMCI.includes(x.id)) { const u = document.createElement('u'); u.textContent = 'yapımcı'; li.children[1].append(' ', u); } return li; }));
 }
 async function drawBoard() {
   const i = +$('#pick').value, b = await skor.board(i); if (+$('#pick').value !== i) return; best[i] = b.list[0];
@@ -45,7 +46,7 @@ function drawGarage() {
   const n = stars();
   $('#paints').innerHTML = PAINTS.map((p, i) => { const own = n >= p.need || garage.owned.includes(i), hex = c => '#' + c.toString(16).padStart(6, '0'); return `<button data-p="${i}" class="${i === garage.paint ? 'on' : ''}" ${own ? '' : 'disabled'} title="${p.name}"><i style="background:linear-gradient(90deg, ${hex(p.cab)} 45%, ${hex(p.bed)} 45%)"></i><span>${p.name}</span><small>${i === garage.paint ? 'Seçili' : own ? 'Açık' : p.need + ' yıldız'}</small></button>`; }).join('');
 }
-function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; const rec = x => { $('#rec').textContent = x ? `${fmt(x.t)} ${x.n}` : 'yok'; }; rec(best[i]); skor.board(i).then(b => { best[i] = b.list[0]; if (cur === i) rec(best[i]); }); $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.setMode(view.mode); keys.clear(); show('play'); stayOn(); audio.start(); document.activeElement?.blur(); }
+function play(i) { load(i); $('#lv').textContent = `${i + 1}. ${LEVELS[i].name}`; const rec = x => { $('#rec').textContent = x ? `${fmt(x.t)} ${x.n}${YAPIMCI.includes(x.id) && !TOUCH ? ' (yapımcı)' : ''}` : 'yok'; }; rec(best[i]); skor.board(i).then(b => { best[i] = b.list[0]; if (cur === i) rec(best[i]); }); $('#hint').textContent = LEVELS[i].hint; $('#hint').className = ''; view.setMode(view.mode); keys.clear(); show('play'); stayOn(); audio.start(); document.activeElement?.blur(); }
 function result() {
   const r = sim.result, l = LEVELS[cur]; show('end');
   $('#end').className = r.win ? 'win' : 'fail';
